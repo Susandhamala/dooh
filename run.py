@@ -3,6 +3,7 @@ python run.py demo       the portal plus one paired screen
 python run.py reset      delete this prototype's local data and start clean"""
 
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -38,6 +39,7 @@ def main() -> None:
     server = create_server(app, host="127.0.0.1", port=5050)
     threading.Thread(target=server.run, daemon=True).start()
     print("Portal: http://127.0.0.1:5050", flush=True)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit())  # so a plain kill also stops the screen
     screen = None
     if command == "demo":
         screen = subprocess.Popen([sys.executable, "-m", "player", "--folder", str(DATA / "player"),

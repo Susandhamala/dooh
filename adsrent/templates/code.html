@@ -3,7 +3,7 @@
 {% block body %}
 <h1>Pair a player with {{ board.title }}</h1>
 <p>On the computer behind the screen, run this in the project folder. It works once, within 10 minutes. Pairing a new player revokes the old one.</p>
-<pre>.venv/bin/python -m player --server {{ server }} --folder instance/player-{{ board.uid[:8] }} --port {{ 5060 + board.id }} --code {{ code }}</pre>
+<pre>.venv/bin/python -m player --server {{ server }} --folder instance/player-{{ board.uid[:8] }} --port {{ 5100 + board.id }} --code {{ code }}</pre>
 <p class="hint">The part after the dot is the fingerprint of the platform's signing key. The player stops if the server shows it another key.</p>
 <p><a href="{{ url_for('web.owner') }}">Back to My boards</a></p>
 {% endblock %}

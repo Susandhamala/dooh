@@ -1,4 +1,4 @@
-"""Run a screen: python -m player --code CODE, then open http://127.0.0.1:5060 full screen."""
+"""Run a screen: python -m player --code CODE, then open http://127.0.0.1:5100 full screen."""
 
 import argparse
 import json
@@ -59,7 +59,7 @@ def main() -> None:
     options.add_argument("--server", default="http://127.0.0.1:5050")
     options.add_argument("--code", help="pairing code from My boards (first time only)")
     options.add_argument("--folder", default="instance/player", help="where this screen keeps its key and ads")
-    options.add_argument("--port", type=int, default=5060)
+    options.add_argument("--port", type=int, default=5100)
     args = options.parse_args()
 
     agent = Agent(args.folder, http(args.server.rstrip("/")))
