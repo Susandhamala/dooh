@@ -1,20 +1,20 @@
 {% extends "base.html" %}
-{% from "parts.html" import ad_rows, csrf %}
-{% block title %}Admin{% endblock %}
+{% from "parts.html" import ad_list, screen_card, csrf %}
+{% block title %}Control room{% endblock %}
 {% block body %}
-<h1>Admin</h1>
+<h1>Control room</h1>
+<div data-live>
+  {% set up = screens|selectattr('state', 'in', ['online', 'warning'])|list|length %}
+  {% set trouble = screens|selectattr('state', 'in', ['offline', 'warning'])|list %}
+  <p class="lead">{{ up }} of {{ screens|length }} screens are on. {% if trouble %}Look at {{ trouble|map(attribute='title')|join(', ') }}.{% else %}None needs attention.{% endif %}</p>
+  <div class="screens">{% for screen in screens %}{{ screen_card(screen, people=true) }}{% endfor %}</div>
+  <h2>Security events</h2>
+  {% if alerts %}<ul class="plain">{% for alert in alerts %}<li><div>{{ 'A screen refused something' if alert.action == 'player.refused' else 'Wrong password for “%s”'|format(alert.target) }}<small>{{ alert.detail }}</small></div><span>{{ alert.at|when }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="empty">No refused playlists and no wrong passwords so far.</p>{% endif %}
+</div>
 <h2>Ads waiting or approved</h2>
-{{ ad_rows(ads, "No open ads.") }}
-<h2>Players</h2>
-{% if players %}<div class="scroll"><table>
-  <thead><tr><th>Board</th><th>Paired</th><th>Last seen</th><th></th></tr></thead>
-  <tbody>{% for player in players %}<tr><td>{{ player.title }}<small>{{ player.uid }}</small></td><td>{{ player.enrolled_at|when }}</td><td>{{ player.last_seen|when }}</td>
-    <td>{% if player.revoked_at %}<span class="status removed">Revoked</span>{% else %}<form method="post" action="{{ url_for('web.revoke', uid=player.uid) }}">{{ csrf() }}<button class="small danger">Revoke</button></form>{% endif %}</td></tr>{% endfor %}</tbody>
-</table></div>{% else %}<p class="empty">No player has been paired yet.</p>{% endif %}
+{% if ads %}{{ ad_list(ads, people=true) }}{% else %}<p class="empty">No open ads.</p>{% endif %}
 <h2>People</h2>
-<div class="scroll"><table>
-  <thead><tr><th>Username</th><th>Role</th><th></th></tr></thead>
-  <tbody>{% for user in users %}<tr><td>{{ user.username }}</td><td>{{ user.role }}</td>
-    <td>{% if user.role == 'user' %}<form method="post" action="{{ url_for('web.user_active', user_id=user.id) }}">{{ csrf() }}<button class="small {{ 'danger' if user.active else 'quiet' }}">{{ 'Disable' if user.active else 'Enable' }}</button></form>{% endif %}</td></tr>{% endfor %}</tbody>
-</table></div>
+<ul class="plain">{% for user in users %}<li><div>{{ user.username }}<small>{{ 'Superadmin' if user.role == 'superadmin' else 'User' if user.active else 'Disabled' }}</small></div>
+  {% if user.role == 'user' %}<form method="post" action="{{ url_for('web.user_active', user_id=user.id) }}">{{ csrf() }}<button class="small {{ 'danger' if user.active else 'quiet' }}">{{ 'Disable' if user.active else 'Enable' }}</button></form>{% endif %}</li>{% endfor %}</ul>
 {% endblock %}

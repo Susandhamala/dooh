@@ -3,5 +3,5 @@
 {% block body %}
 <h1>{{ {404: 'Page not found', 413: 'File too large', 429: 'Too many tries'}.get(error.code, 'That didn’t work') }}</h1>
 <p>{{ {404: 'It may not exist, or it may belong to someone else.', 413: 'Choose a picture of up to 8 MB.'}.get(error.code, error.description) }}</p>
-<p><a class="button" href="{{ url_for('web.home') }}">See all boards</a></p>
+<p><a class="button" href="{{ url_for("web.home") }}">See all boards</a></p>
 {% endblock %}

@@ -1,13 +1,48 @@
 {% macro csrf() %}<input type="hidden" name="csrf" value="{{ csrf_token() }}">{% endmacro %}
 {% macro status(value) %}<span class="status {{ value }}">{{ {'pending': 'Waiting', 'approved': 'Approved', 'rejected': 'Rejected', 'cancelled': 'Cancelled', 'removed': 'Taken down'}[value] }}</span>{% endmacro %}
-{% macro ad_rows(ads, empty) %}
-{% if ads %}
-<div class="scroll"><table>
-  <thead><tr><th>Ad</th><th>Board</th><th>Days</th><th>Plays</th><th>Status</th></tr></thead>
-  <tbody>{% for ad in ads %}
-    <tr><td><a href="{{ url_for('web.ad', uid=ad.uid) }}">{{ ad.brand }}</a><small>{{ ad.advertiser }}</small></td>
-      <td>{{ ad.board }}</td><td>{{ ad.first_day|day }} to {{ ad.last_day|day }}</td><td class="num">{{ ad.plays }}</td><td>{{ status(ad.status) }}</td></tr>
-  {% endfor %}</tbody>
-</table></div>
-{% else %}<p class="empty">{{ empty }}</p>{% endif %}
+{% macro picture(ad) %}<img src="{{ url_for('web.picture', uid=ad.uid) }}" alt="Ad for {{ ad.brand }}" loading="lazy">{% endmacro %}
+
+{% macro ad_list(ads, people=false) %}
+<ul class="ad-list">
+  {% for ad in ads %}
+  <li>
+    <a class="thumb" href="{{ url_for('web.ad', uid=ad.uid) }}" tabindex="-1" aria-hidden="true">{{ picture(ad) }}</a>
+    <div>
+      <h3><a href="{{ url_for('web.ad', uid=ad.uid) }}">{{ ad.brand }}</a> {{ status(ad.status) }}</h3>
+      <p>{{ ad.board }}, {{ ad.first_day|day }} to {{ ad.last_day|day }}{% if people %}, from {{ ad.advertiser }}{% endif %}</p>
+      <p class="hint">{{ ad_story(ad) }}</p>
+    </div>
+    <div class="amount"><b>{{ ad.total|npr }}</b>{% if ad.kind == 'digital' and ad.status == 'approved' %}<span>{{ ad.plays }} {{ 'play' if ad.plays == 1 else 'plays' }}</span>{% endif %}</div>
+    {% if caller %}<div class="actions">{{ caller(ad) }}</div>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+
+{% macro screen_card(screen, people=false) %}
+<article class="screen-card {{ screen.state }}">
+  <a class="frame {{ shape(screen) }}" href="{{ url_for('web.board', uid=screen.uid) }}">
+    {% if screen.state in ('online', 'warning') and screen.ad_uid %}<img src="{{ url_for('web.picture', uid=screen.ad_uid) }}" alt="Showing now: {{ screen.brand }}">
+    {% else %}<span>{{ {'unpaired': 'No player yet', 'offline': 'No signal'}.get(screen.state, 'Nothing showing') }}</span>{% endif %}
+  </a>
+  <div>
+    <h3>{{ screen.title }}</h3>
+    <p class="hint">{{ screen.place }}{% if people %}, owned by {{ screen.owner }}{% endif %}{% if not screen.active %} (hidden){% endif %}</p>
+    <p class="signal {{ screen.state }}">{{ {'online': 'Online, playlist checked', 'warning': 'Refused something', 'offline': 'Offline', 'unpaired': 'Not paired'}[screen.state] }}</p>
+    {% if screen.state == 'warning' %}<p class="alarm">{{ screen.note }}. The screen keeps showing what it already trusts.</p>{% endif %}
+    {% if screen.device %}
+    <dl>
+      <dt>Plays today</dt><dd>{{ screen.plays_today }}</dd>
+      <dt>Playlist</dt><dd>{{ 'Version %d'|format(screen.version) if screen.version else 'None yet' }}</dd>
+      <dt>Machine</dt><dd>{{ screen.model or 'Unknown' }}{% if screen.temperature is not none %}, {{ screen.temperature }} °C{% endif %}</dd>
+      <dt>Last seen</dt><dd>{{ screen.last_seen|when }}</dd>
+    </dl>
+    {% endif %}
+    <div class="actions">
+      <form method="post" action="{{ url_for('web.player_code', uid=screen.uid) }}">{{ csrf() }}<button class="small {{ 'quiet' if screen.device }}">{{ 'Pair another player' if screen.device else 'Pair a screen' }}</button></form>
+      {% if screen.device %}<form method="post" action="{{ url_for('web.revoke', uid=screen.device) }}" data-ask="Revoke the player of {{ screen.title }}? It stops getting ads, and you must pair it again to use it.">{{ csrf() }}<button class="small danger">Revoke</button></form>{% endif %}
+      <form method="post" action="{{ url_for('web.board_active', uid=screen.uid) }}">{{ csrf() }}<button class="small quiet">{{ 'Hide board' if screen.active else 'Show board' }}</button></form>
+    </div>
+  </div>
+</article>
 {% endmacro %}

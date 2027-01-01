@@ -21,6 +21,7 @@ MAX_PENDING = 5
 MANIFEST_SECONDS = 6 * 3600
 AD_SECONDS = 8
 CODE_SECONDS = 600
+OFFLINE_SECONDS = 60
 
 
 class Refused(ValueError):
@@ -97,6 +98,12 @@ def checked_days(first_day: str, last_day: str) -> tuple[date, date]:
     return first, last
 
 
+def shape(board) -> str:
+    """Which frame a board is drawn in: upright, wide or like a TV."""
+    ratio = board["width"] / board["height"]
+    return "tall" if ratio < 1 else "wide" if ratio > 2 else "screen"
+
+
 # --- ads --------------------------------------------------------------------------------------
 
 def book(user, board, form, picture: bytes) -> str:
@@ -126,6 +133,22 @@ def book(user, board, form, picture: bytes) -> str:
 AD_SQL = ("SELECT ads.*, boards.title AS board, boards.uid AS board_uid, boards.kind, boards.owner_id, boards.width,"
           " boards.height, users.name AS advertiser, (SELECT COUNT(*) FROM plays WHERE ad_id = ads.id) AS plays"
           " FROM ads JOIN boards ON boards.id = ads.board_id JOIN users ON users.id = ads.user_id ")
+
+
+def ad_story(ad) -> str:
+    """Where an ad stands, in one sentence."""
+    now = today().isoformat()
+    if ad["status"] == "pending":
+        return "Waiting for the board owner to answer." if ad["last_day"] >= now else "Its days passed without an answer."
+    if ad["status"] == "approved":
+        if ad["last_day"] < now:
+            return "Finished."
+        if ad["first_day"] > now:
+            return f"Starts {date.fromisoformat(ad['first_day']):%d %B}."
+        return f"On the board until {date.fromisoformat(ad['last_day']):%d %B}."
+    if ad["status"] == "cancelled":
+        return "You cancelled it." if not ad["reason"] else ad["reason"]
+    return f"{'Rejected' if ad['status'] == 'rejected' else 'Taken down'}: {ad['reason']}"
 
 
 def can_decide(user, ad) -> bool:
@@ -237,6 +260,45 @@ def manifest(board_id: int) -> dict:
                            (board_id, version, json.dumps(items), signed["payload"], signed["signature"], expires))
         audit("signer", "playlist.signed", board["uid"], f"version {version}, {len(items)} ads")
     return signed
+
+
+def record_status(device, status: dict) -> None:
+    """What a player says about itself. A new refusal goes in the audit log: someone may be attacking it."""
+    temperature = status.get("temperature")
+    note = str(status.get("note", ""))[:160]
+    with tx() as connection:
+        before = one("SELECT note FROM reports WHERE device_id = ?", device["id"])
+        connection.execute("INSERT OR REPLACE INTO reports VALUES (?,?,?,?,?,?,?)", (
+            device["id"], int(time.time()), str(status.get("model", ""))[:80],
+            max(-50, min(150, int(temperature))) if temperature is not None else None,
+            max(0, min(2**53, int(status.get("version", 0)))), str(status.get("showing", ""))[:36], note))
+        if note.startswith("Refused") and note != (before["note"] if before else ""):
+            audit("player", "player.refused", device["uid"], note)
+
+
+def screens(owner_id: int | None = None) -> list[dict]:
+    """Every digital board (of one owner) with what its player last said."""
+    midnight = int(datetime.now(NEPAL).replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+    found = rows(
+        "SELECT boards.*, users.name AS owner, d.uid AS device, d.last_seen, r.model, r.temperature, r.version, r.note,"
+        " a.uid AS ad_uid, a.brand,"
+        " (SELECT COUNT(*) FROM plays JOIN ads ON ads.id = plays.ad_id WHERE ads.board_id = boards.id"
+        "  AND plays.played_at >= ?) AS plays_today"
+        " FROM boards JOIN users ON users.id = boards.owner_id"
+        " LEFT JOIN devices d ON d.board_id = boards.id AND d.revoked_at IS NULL"
+        " LEFT JOIN reports r ON r.device_id = d.id"
+        " LEFT JOIN ads a ON a.uid = r.showing AND a.board_id = boards.id"
+        " WHERE boards.kind = 'digital' AND (? IS NULL OR boards.owner_id = ?) ORDER BY boards.id",
+        midnight, owner_id, owner_id)
+    return [{**row, "state": player_state(row)} for row in found]
+
+
+def player_state(screen) -> str:
+    if not screen["device"]:
+        return "unpaired"
+    if not screen["last_seen"] or time.time() - screen["last_seen"] > OFFLINE_SECONDS:
+        return "offline"
+    return "warning" if (screen["note"] or "").startswith("Refused") else "online"
 
 
 def record_plays(device, plays: list) -> int:

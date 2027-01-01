@@ -2,14 +2,24 @@
 {% from "parts.html" import csrf %}
 {% block title %}Sign in{% endblock %}
 {% block body %}
-<section class="panel narrow">
-  <h1>Sign in</h1>
-  <form method="post" class="stack">
-    {{ csrf() }}<input type="hidden" name="next" value="{{ next }}">
-    <label>Username<input name="username" required autofocus autocomplete="username" autocapitalize="none" value="{{ request.form.username }}"></label>
-    <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
-    <button>Sign in</button>
-  </form>
-  <p class="hint">Demo accounts: susan, user1 to user5, and dhamala (superadmin). The password is the same as the username.</p>
-</section>
+<div class="door">
+  <section class="panel">
+    <h1>Sign in</h1>
+    <form method="post" class="stack" id="login">
+      {{ csrf() }}<input type="hidden" name="next" value="{{ next }}">
+      <label>Username<input name="username" required autofocus autocomplete="username" autocapitalize="none" value="{{ request.form.username }}"></label>
+      <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
+      <button>Sign in</button>
+    </form>
+  </section>
+  <section>
+    <h2>Demo accounts</h2>
+    <p>Press one to sign in. Each password is the same as the username.</p>
+    <ul class="accounts">
+      {% for name, job in [('susan', 'Advertiser: books boards and sends ads'), ('user1', 'Board owner: two screens in Kathmandu'), ('user2', 'Board owner: a café TV and a hoarding'), ('user3', 'Board owner: a bus stop and a highway board'), ('user4', 'Advertiser'), ('user5', 'Advertiser'), ('dhamala', 'Superadmin: control room, audit log, security lab')] %}
+      <li><button type="button" class="account" data-account="{{ name }}"><b>{{ name }}</b><span>{{ job }}</span></button></li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
 {% endblock %}

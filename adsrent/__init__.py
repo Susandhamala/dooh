@@ -5,7 +5,8 @@ from pathlib import Path
 
 from flask import Flask, g, render_template
 
-from . import controls as control_list
+import controls as control_list
+
 from . import db, device_api, security, services, web
 
 
@@ -18,6 +19,7 @@ def create_app(data: Path | str, controls: frozenset = control_list.ALL) -> Flas
         SECRET_KEY=security.secret_file(data / "session.key"),
         SIGNING_SEED=security.secret_file(data / "signing.key"),
         AUDIT_KEY=security.secret_file(data / "audit.key"),
+        PLAYER_DOOR=None,  # the address screens on the network use, when run.py opens one
         MAX_CONTENT_LENGTH=9 * 1024 * 1024,
         SESSION_COOKIE_NAME="adsrentcyber", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
     )
@@ -26,7 +28,8 @@ def create_app(data: Path | str, controls: frozenset = control_list.ALL) -> Flas
     app.teardown_appcontext(db.close)
     app.register_blueprint(web.bp)
     app.register_blueprint(device_api.bp)
-    app.jinja_env.globals.update(csrf_token=security.csrf_token, slots=services.SLOTS, can_decide=services.can_decide)
+    app.jinja_env.globals.update(csrf_token=security.csrf_token, slots=services.SLOTS, can_decide=services.can_decide,
+                                 ad_story=services.ad_story, shape=services.shape)
     app.jinja_env.filters.update(
         npr=lambda amount: f"NPR {amount:,}",
         day=lambda value: f"{date.fromisoformat(value):%d %b %Y}",

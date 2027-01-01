@@ -1,36 +1,39 @@
 {% extends "base.html" %}
-{% from "parts.html" import ad_rows, csrf %}
+{% from "parts.html" import ad_list, screen_card, csrf %}
 {% block title %}My boards{% endblock %}
 {% block body %}
-<h1>My boards</h1>
-<h2>Requests and ads</h2>
-{{ ad_rows(ads, "No requests for your boards yet.") }}
-<h2>Boards</h2>
-{% if boards %}<div class="scroll"><table>
-  <thead><tr><th>Board</th><th>Price a day</th><th>Player</th><th></th></tr></thead>
-  <tbody>{% for board in boards %}
-  <tr><td><a href="{{ url_for('web.board', uid=board.uid) }}">{{ board.title }}</a><small>{{ board.place }}{{ '' if board.active else ' · hidden' }}</small></td>
-    <td class="num">{{ board.price|npr }}</td>
-    <td>{% if board.kind == 'print' %}Printed board{% elif not board.device %}Not paired{% elif board.last_seen and now - board.last_seen < 60 %}<span class="status approved">Online</span>{% else %}Last seen {{ board.last_seen|when }}{% endif %}</td>
-    <td class="actions">
-      {% if board.kind == 'digital' %}<form method="post" action="{{ url_for('web.player_code', uid=board.uid) }}">{{ csrf() }}<button class="small">Pair a player</button></form>{% endif %}
-      {% if board.device %}<form method="post" action="{{ url_for('web.revoke', uid=board.device) }}">{{ csrf() }}<button class="small danger">Revoke player</button></form>{% endif %}
-      <form method="post" action="{{ url_for('web.board_active', uid=board.uid) }}">{{ csrf() }}<button class="small quiet">{{ 'Hide' if board.active else 'Show' }}</button></form>
-    </td></tr>{% endfor %}</tbody>
-</table></div>{% else %}<p class="empty">You have no boards yet. Add one below.</p>{% endif %}
-<section class="panel">
+<div class="heading"><h1>My boards</h1><a class="button quiet" href="#add">Add a board</a></div>
+{% if waiting %}
+<h2>Waiting for your answer</h2>
+{% call(ad) ad_list(waiting, people=true) %}
+<form method="post" action="{{ url_for('web.decide', uid=ad.uid) }}">{{ csrf() }}<button class="small" name="decision" value="approved">Approve</button></form>
+<a class="button small quiet" href="{{ url_for('web.ad', uid=ad.uid) }}">Look or reject</a>
+{% endcall %}
+{% endif %}
+{% if screens %}
+<h2>Screens</h2>
+<div class="screens" data-live>{% for screen in screens %}{{ screen_card(screen) }}{% endfor %}</div>
+{% endif %}
+{% if prints %}
+<h2>Printed boards</h2>
+<ul class="plain">{% for board in prints %}<li><div><a href="{{ url_for('web.board', uid=board.uid) }}">{{ board.title }}</a><small>{{ board.place }}{{ '' if board.active else ' (hidden)' }}</small></div><b>{{ board.price|npr }} a day</b>
+  <form method="post" action="{{ url_for('web.board_active', uid=board.uid) }}">{{ csrf() }}<button class="small quiet">{{ 'Hide board' if board.active else 'Show board' }}</button></form></li>{% endfor %}</ul>
+{% endif %}
+{% if not screens and not prints %}<div class="empty"><h2>No boards yet</h2><p>Add a screen or a printed board below and people can start booking it.</p></div>{% endif %}
+{% if running %}<h2>Approved ads</h2>{{ ad_list(running, people=true) }}{% endif %}
+<section class="panel" id="add">
   <h2>Add a board</h2>
   <form method="post" class="stack">
     {{ csrf() }}
     <div class="pair">
-      <label>Name<input name="title" required maxlength="80" value="{{ form.title }}"></label>
-      <label>Place<input name="place" required maxlength="80" value="{{ form.place }}"></label>
-      <label>Kind<select name="kind"><option value="digital">Digital screen</option><option value="print" {{ 'selected' if form.kind == 'print' }}>Printed board</option></select></label>
+      <label>Name<input name="title" required maxlength="80" value="{{ form.title }}" placeholder="Pulchowk corner screen"></label>
+      <label>Place<input name="place" required maxlength="80" value="{{ form.place }}" placeholder="Pulchowk, Lalitpur"></label>
+      <label>Kind of board<select name="kind"><option value="digital">Digital screen</option><option value="print" {{ 'selected' if form.kind == 'print' }}>Printed board</option></select></label>
       <label>Price a day (NPR)<input type="number" name="price" required min="1" max="1000000" value="{{ form.price }}"></label>
-      <label>Width (px)<input type="number" name="width" required min="200" max="3840" value="{{ form.width or 1280 }}"></label>
-      <label>Height (px)<input type="number" name="height" required min="200" max="3840" value="{{ form.height or 720 }}"></label>
+      <label>Width in pixels<input type="number" name="width" required min="200" max="3840" value="{{ form.width or 1920 }}"></label>
+      <label>Height in pixels<input type="number" name="height" required min="200" max="3840" value="{{ form.height or 1080 }}"></label>
     </div>
-    <label>About (optional)<input name="about" maxlength="400" value="{{ form.about }}"></label>
+    <label>What people should know (optional)<input name="about" maxlength="400" value="{{ form.about }}"></label>
     <button>Add board</button>
   </form>
 </section>

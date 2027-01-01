@@ -2,40 +2,49 @@
 {% from "parts.html" import csrf %}
 {% block title %}{{ board.title }}{% endblock %}
 {% block body %}
+{% set mine = g.user and g.user.id == board.owner_id %}
+{% set can_book = g.user and not mine %}
+<p class="back"><a href="{{ url_for('web.home') }}">All boards</a></p>
 <h1>{{ board.title }}</h1>
-<p class="lead">{{ board.place }} · {{ 'Digital screen' if board.kind == 'digital' else 'Printed board' }} · {{ board.width }} × {{ board.height }} px · from {{ board.owner }}</p>
+<p class="lead">{{ board.place }}. {{ board.about }}</p>
 <div class="split">
   <section>
-    <div class="face large"><span id="preview-text">Your ad here</span><img id="preview" alt="Your picture on this board" hidden></div>
-    <div class="post"></div>
-    {% if board.about %}<p>{{ board.about }}</p>{% endif %}
-    <h2>Next 5 weeks</h2>
-    <p class="hint">{{ 'Up to 6 ads share this screen in turn.' if board.kind == 'digital' else 'One ad at a time.' }}</p>
-    <ol class="days">
-      {% for at, used in taken.items() %}
-      {% set left = slots[board.kind] - used %}
-      <li class="{{ 'full' if left <= 0 else 'some' if used else '' }}"><small>{{ at.strftime('%b') }}</small>{{ at.day }}<small>{{ 'full' if left <= 0 else left ~ ' free' }}</small></li>
-      {% endfor %}
-    </ol>
+    <div class="stand big"><div class="frame {{ shape(board) }}"><span id="preview-text">Your ad here</span><img id="preview" alt="Your picture on this board" hidden></div><div class="legs"></div></div>
+    <dl class="facts">
+      <div><dt>Kind</dt><dd>{{ 'Digital screen' if board.kind == 'digital' else 'Printed board' }}</dd></div>
+      <div><dt>Best picture size</dt><dd>{{ board.width }} × {{ board.height }}</dd></div>
+      <div><dt>Shared by</dt><dd>{{ 'Up to 6 ads in turn' if board.kind == 'digital' else 'One ad at a time' }}</dd></div>
+      <div><dt>Owner</dt><dd>{{ board.owner }}</dd></div>
+    </dl>
   </section>
   <section class="panel">
-    <h2>Book this board</h2>
-    {% if g.user and g.user.id == board.owner_id %}<p>This is your own board. Requests for it are under <a href="{{ url_for('web.owner') }}">My boards</a>.</p>
-    {% elif not g.user %}<p>Sign in to send a booking request.</p><a class="button" href="{{ url_for('web.login', next=request.path) }}">Sign in to book</a>
+    {% if mine %}<h2>This is your board</h2><p>Requests for it are under My boards.</p><a class="button" href="{{ url_for('web.owner') }}">Open My boards</a>
+    {% elif not can_book %}<h2>Book this board</h2><p class="total"><b>{{ board.price|npr }}</b> a day</p><p>Sign in to choose days and send your picture.</p><a class="button" href="{{ url_for('web.login', next=request.path) }}">Sign in to book</a>
     {% else %}
+    <h2>Book this board</h2>
     <form method="post" enctype="multipart/form-data" class="stack" id="booking" data-price="{{ board.price }}">
       {{ csrf() }}
       <div class="pair">
         <label>First day<input type="date" name="first_day" required min="{{ taken.keys()|first }}" max="{{ last_bookable }}" value="{{ form.first_day }}"></label>
         <label>Last day<input type="date" name="last_day" required min="{{ taken.keys()|first }}" max="{{ last_bookable }}" value="{{ form.last_day }}"></label>
       </div>
+      <p class="hint">You can also press the days in the calendar.</p>
       <label>Brand or business name<input name="brand" required maxlength="60" value="{{ form.brand }}"></label>
       <label>What the ad is about<select name="category" required>{% for category in categories %}<option {{ 'selected' if form.category == category }}>{{ category }}</option>{% endfor %}</select></label>
-      <label>Picture (JPEG, PNG or WebP, up to 8 MB)<input type="file" name="picture" accept="image/jpeg,image/png,image/webp" required></label>
+      <label>Picture<input type="file" name="picture" accept="image/jpeg,image/png,image/webp" required><small>JPEG, PNG or WebP, up to 8 MB. It appears on the board here before you send it.</small></label>
       <p class="total"><b id="total">{{ board.price|npr }}</b> <span id="total-days">a day</span></p>
       <button>Send request</button>
     </form>
     {% endif %}
   </section>
 </div>
+<section>
+  <h2>Free days</h2>
+  <ol class="days" id="days">
+    {% for at, used in taken.items() %}
+    {% set left = slots[board.kind] - used %}
+    <li><button type="button" data-day="{{ at }}" class="{{ 'full' if left <= 0 else 'some' if used }}" {{ 'disabled' if left <= 0 or not can_book }}><small>{{ at.strftime('%a') }}</small><b>{{ at.day }}</b> {{ at.strftime('%b') }}<small>{{ 'Full' if left <= 0 else 'Free' if board.kind == 'print' else '%d free'|format(left) }}</small></button></li>
+    {% endfor %}
+  </ol>
+</section>
 {% endblock %}

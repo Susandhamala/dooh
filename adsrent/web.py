@@ -4,14 +4,14 @@ import csv
 import io
 import json
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 
-from flask import (Blueprint, Response, abort, flash, g, redirect, render_template, request, send_file, session,
+from flask import (Blueprint, Response, abort, current_app, flash, g, jsonify, redirect, render_template, request, send_file, session,
                    url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import media, services
-from .controls import CONTROLS
+from controls import CONTROLS
 from .db import one, rows, tx
 from .security import audit, broken_audit_entry, locked, login_required, record_failure, superadmin_required
 
@@ -26,7 +26,8 @@ def attempt(action, done: str) -> bool:
     except (services.Refused, media.BadPicture) as error:
         flash(str(error), "bad")
         return False
-    flash(done, "good")
+    if done:
+        flash(done, "good")
     return True
 
 
@@ -61,7 +62,9 @@ def home():
     on_air = {row["board_id"]: row for row in rows(
         "SELECT board_id, uid, brand FROM ads WHERE status = 'approved' AND first_day <= ? AND last_day >= ?"
         " ORDER BY id DESC", services.today().isoformat(), services.today().isoformat())}
-    return render_template("home.html", boards=boards, asked=asked, on_air=on_air)
+    hour = datetime.now(services.NEPAL).hour
+    sky = "dawn" if 5 <= hour < 8 else "day" if 8 <= hour < 17 else "dusk" if 17 <= hour < 19 else "night"
+    return render_template("home.html", boards=boards, asked=asked, on_air=on_air, sky=sky)
 
 
 @bp.route("/boards/<uid>", methods=["GET", "POST"])
@@ -159,21 +162,31 @@ def decide(uid: str):
 def owner():
     if request.method == "POST" and attempt(lambda: services.add_board(g.user, request.form), "Board added."):
         return redirect(url_for("web.owner"))
-    boards = rows(
-        "SELECT boards.*, d.uid AS device, d.last_seen FROM boards LEFT JOIN devices d ON d.board_id = boards.id"
-        " AND d.revoked_at IS NULL WHERE owner_id = ? ORDER BY boards.id", g.user["id"])
     requests = rows(services.AD_SQL + "WHERE boards.owner_id = ? AND ads.status IN ('pending','approved')"
-                    " ORDER BY ads.status DESC, ads.first_day", g.user["id"])
-    return render_template("owner.html", boards=boards, ads=requests, now=int(time.time()), form=request.form)
+                    " AND ads.last_day >= ? ORDER BY ads.first_day", g.user["id"], services.today().isoformat())
+    return render_template("owner.html", screens=services.screens(g.user["id"]), form=request.form,
+                           prints=rows("SELECT * FROM boards WHERE owner_id = ? AND kind = 'print'", g.user["id"]),
+                           waiting=[ad for ad in requests if ad["status"] == "pending"],
+                           running=[ad for ad in requests if ad["status"] == "approved"])
 
 
 @bp.post("/boards/<uid>/code")
 @login_required
 def player_code(uid: str):
     found, made = board_or_404(uid, mine=True), []
-    if not attempt(lambda: made.append(services.make_code(g.user, found)), "Code ready. It works once, for 10 minutes."):
+    if not attempt(lambda: made.append(services.make_code(g.user, found)), ""):
         return redirect(url_for("web.owner"))
-    return render_template("code.html", board=found, code=made[0], server=request.host_url.rstrip("/"))
+    return render_template("code.html", board=found, code=made[0], server=request.host_url.rstrip("/"),
+                           door=current_app.config["PLAYER_DOOR"])
+
+
+@bp.get("/boards/<uid>/player.json")
+@login_required
+def player_status(uid: str):
+    """Lets the pairing page say when the screen is connected."""
+    found = board_or_404(uid, mine=True)
+    device = one("SELECT uid FROM devices WHERE board_id = ? AND revoked_at IS NULL", found["id"])
+    return jsonify(device=device["uid"] if device else None)
 
 
 @bp.post("/boards/<uid>/active")
@@ -201,8 +214,8 @@ def admin():
     return render_template(
         "admin.html", users=rows("SELECT * FROM users ORDER BY id"),
         ads=rows(services.AD_SQL + "WHERE ads.status IN ('pending','approved') ORDER BY ads.status DESC, ads.id DESC"),
-        players=rows("SELECT devices.*, boards.title FROM devices JOIN boards ON boards.id = board_id"
-                     " ORDER BY revoked_at IS NOT NULL, devices.id DESC"))
+        screens=services.screens(),
+        alerts=rows("SELECT * FROM audit WHERE action IN ('player.refused','login.failed') ORDER BY id DESC LIMIT 8"))
 
 
 @bp.post("/admin/users/<int:user_id>/active")

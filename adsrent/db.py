@@ -26,6 +26,9 @@ CREATE TABLE IF NOT EXISTS enrol_codes (
 CREATE TABLE IF NOT EXISTS devices (
   id INTEGER PRIMARY KEY, uid TEXT NOT NULL UNIQUE, board_id INTEGER NOT NULL REFERENCES boards(id),
   public_key TEXT NOT NULL, enrolled_at INTEGER NOT NULL, last_seen INTEGER, revoked_at INTEGER);
+CREATE TABLE IF NOT EXISTS reports (
+  device_id INTEGER PRIMARY KEY REFERENCES devices(id), at INTEGER NOT NULL, model TEXT NOT NULL,
+  temperature INTEGER, version INTEGER NOT NULL, showing TEXT NOT NULL, note TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS manifests (
   board_id INTEGER NOT NULL REFERENCES boards(id), version INTEGER NOT NULL, items TEXT NOT NULL,
   payload TEXT NOT NULL, signature TEXT NOT NULL, expires_at INTEGER NOT NULL,

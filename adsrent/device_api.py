@@ -86,6 +86,18 @@ def picture(digest: str):
     return send_file(media.path(digest), mimetype="image/jpeg")
 
 
+@bp.post("/status")
+def status():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        abort(400, "Send the player's status.")
+    try:
+        services.record_status(g.device, body)
+    except (TypeError, ValueError, OverflowError):
+        abort(400, "That status is damaged.")
+    return jsonify(ok=True)
+
+
 @bp.post("/plays")
 def plays():
     body = request.get_json(silent=True)

@@ -1,9 +1,34 @@
 {% extends "base.html" %}
-{% block title %}Pair a player{% endblock %}
+{% block title %}Pair a screen{% endblock %}
 {% block body %}
-<h1>Pair a player with {{ board.title }}</h1>
-<p>On the computer behind the screen, run this in the project folder. It works once, within 10 minutes. Pairing a new player revokes the old one.</p>
-<pre>.venv/bin/python -m player --server {{ server }} --folder instance/player-{{ board.uid[:8] }} --port {{ 5100 + board.id }} --code {{ code }}</pre>
-<p class="hint">The part after the dot is the fingerprint of the platform's signing key. The player stops if the server shows it another key.</p>
+<h1>Pair a screen with {{ board.title }}</h1>
+<p class="lead">The code works once, for 10 minutes. Pairing a new player revokes the one this board had.</p>
+<p class="notice wait" id="pairing" data-url="{{ url_for('web.player_status', uid=board.uid) }}" role="status">Waiting for the screen to connect…</p>
+<div class="ways">
+  <section class="panel">
+    <h2>Raspberry Pi</h2>
+    {% if door %}
+    <ol class="steps">
+      <li>Use Raspberry Pi OS <b>with desktop</b>. Plug in the display and join the same Wi-Fi as this laptop.</li>
+      <li>Open Terminal on the Pi and run:
+        <div class="copy"><pre>[ -d dooh ] || git clone https://github.com/Susandhamala/dooh.git; cd dooh && git pull -q; ./pi/install.sh {{ door }} {{ code }}</pre><button type="button" class="small">Copy</button></div></li>
+      <li>When it says Done, run <code>sudo reboot</code>. The ads fill the display after every start.</li>
+    </ol>
+    {% else %}
+    <p>The portal isn't open to your network yet. Stop it with Ctrl+C, start it again with the command below, then press Pair a screen again.</p>
+    <div class="copy"><pre>./start.sh pi</pre><button type="button" class="small">Copy</button></div>
+    <p class="hint">That opens an address for screens only. These pages stay on this computer.</p>
+    {% endif %}
+  </section>
+  <section class="panel">
+    <h2>A window on this computer</h2>
+    <ol class="steps">
+      <li>Open a terminal in the project folder and run:
+        <div class="copy"><pre>.venv/bin/python -m player --server {{ server }} --folder instance/player-{{ board.uid[:8] }} --port {{ 5100 + board.id }} --code {{ code }}</pre><button type="button" class="small">Copy</button></div></li>
+      <li>Open <a href="http://127.0.0.1:{{ 5100 + board.id }}" target="_blank" rel="noreferrer">127.0.0.1:{{ 5100 + board.id }}</a> and press F11.</li>
+    </ol>
+  </section>
+</div>
+<details><summary>What the code contains</summary><p>The part before the dot is the one-time secret. The part after it is the fingerprint of the platform's signing key: if the screen meets a server with another key, it stops.</p></details>
 <p><a href="{{ url_for('web.owner') }}">Back to My boards</a></p>
 {% endblock %}
