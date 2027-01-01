@@ -69,6 +69,11 @@ last thing it refused. A new refusal becomes an entry in the audit log and an al
 the road to a screen is seen, not only stopped. An attacker who blocks all traffic also blocks the report; the screen
 then shows as offline after a minute.
 
+**Map and photos.** The map is OpenStreetMap, so a visitor's browser asks `tile.openstreetmap.org` for map pictures; that
+is the one outside address the page policy allows, and without internet only the map stays empty. Board photos show a
+kind of place, not the real board; sources and licences are on the credits page. The preview bends the picture to the
+board's corners in the browser, and nothing is uploaded until the request is sent.
+
 ## Known limits
 
 - **A pairing code can be used by whoever sends it first.** Someone listening on the Wi-Fi during pairing could race the

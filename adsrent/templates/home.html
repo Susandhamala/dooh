@@ -1,26 +1,23 @@
 {% extends "base.html" %}
-{% from "parts.html" import picture %}
-{% block hero %}
-<section class="scene {{ sky }}">
-  {% include "street.svg" %}
-  <div class="scene-in">
-    <div class="scene-words">
-      <h1>Put your ad on a board people pass every day</h1>
-      <p>Choose a screen or a printed board, pick your days and send a picture. The board's owner answers you.</p>
-    </div>
-    <div class="hoarding">
-      <div class="lamps" aria-hidden="true"><i></i><i></i><i></i></div>
-      <div class="frame screen" {% if on_air|length > 1 %}data-turns{% endif %}>
-        {% for id, ad in on_air.items() %}<img src="{{ url_for('web.picture', uid=ad.uid) }}" alt="On a board now: {{ ad.brand }}"{% if not loop.first %} hidden{% endif %}>
-        {% else %}<span>Your ad here</span>{% endfor %}
-      </div>
-      <div class="legs" aria-hidden="true"></div>
-    </div>
+{% from "parts.html" import scene %}
+{% block head %}{% include "map_head.html" %}{% endblock %}
+{% block body %}
+{% set searching = asked.place or asked.kind or asked.first_day or asked.last_day %}
+{% if not searching %}
+<section class="hero">
+  <div>
+    <h1>Put your ad on a board people pass every day</h1>
+    <p>Street screens, café TVs, bus stops and highway boards across Nepal. Pick one, choose your days, and see your picture on it before you send it.</p>
+    <a class="button" href="#find">See the boards</a>
+  </div>
+  <div class="now" {% if showing|length > 1 %}data-turns{% endif %}>
+    {% for board, ad in showing %}
+    <a href="{{ url_for('web.board', uid=board.uid) }}"{% if not loop.first %} hidden{% endif %}>{{ scene(board, ad) }}<span class="caption"><b>{{ ad.brand }}</b> is on {{ board.title }} now</span></a>
+    {% else %}{% if boards %}{{ scene(boards[0]) }}{% endif %}{% endfor %}
   </div>
 </section>
-{% endblock %}
-{% block body %}
-<form class="search" method="get" aria-label="Find a board">
+{% endif %}
+<form class="search" id="find" method="get" aria-label="Find a board">
   <label>Place<input name="place" value="{{ asked.place }}" placeholder="Thamel, Pokhara…"></label>
   <label>Kind of board<select name="kind">
     <option value="">Any</option>
@@ -31,25 +28,34 @@
   <label>Free until<input type="date" name="last_day" value="{{ asked.last_day }}"></label>
   <button>Find boards</button>
 </form>
-{% set searching = asked.place or asked.kind or asked.first_day or asked.last_day %}
 <div class="heading"><h2>{{ '%d %s found'|format(boards|length, 'board' if boards|length == 1 else 'boards') if searching else 'Boards you can book' }}</h2>{% if searching %}<a href="{{ url_for('web.home') }}">Show all boards</a>{% endif %}</div>
 {% if boards %}
-<div class="boards">
-  {% for board in boards %}
-  {% set ad = on_air[board.id] %}
-  <a class="board" href="{{ url_for('web.board', uid=board.uid) }}">
-    <div class="stand"><div class="frame {{ shape(board) }}">{% if ad %}{{ picture(ad) }}{% else %}<span>Your ad here</span>{% endif %}</div><div class="legs"></div></div>
-    <h3>{{ board.title }}</h3>
-    <p>{{ board.place }}</p>
-    <p class="price"><b>{{ board.price|npr }}</b> a day <span class="kind">{{ 'Digital screen' if board.kind == 'digital' else 'Printed board' }}</span></p>
-  </a>
-  {% endfor %}
+<div class="finder">
+  <div class="boards">
+    {% for board in boards %}
+    <a class="board" href="{{ url_for('web.board', uid=board.uid) }}" data-board="{{ board.uid }}">
+      {{ scene(board, on_air[board.id]) }}
+      <h3>{{ board.title }}</h3>
+      <p>{{ board.place }}</p>
+      <p class="price"><b>{{ board.price|npr }}</b> a day <span class="kind">{{ 'Digital screen' if board.kind == 'digital' else 'Printed board' }}</span></p>
+    </a>
+    {% endfor %}
+  </div>
+  <div class="map-side">
+    <div class="jump" role="group" aria-label="Move the map">
+      <button type="button" class="small quiet" data-view="all">All boards</button>
+      <button type="button" class="small quiet" data-view="27.692,85.33,12">Kathmandu valley</button>
+      <button type="button" class="small quiet" data-view="28.2096,83.9671,13">Pokhara</button>
+      <button type="button" class="small quiet" data-view="27.69,84.43,12">Chitwan</button>
+    </div>
+    <div class="map" data-pins="{{ pins|tojson|forceescape }}" role="region" aria-label="Map of the boards"></div>
+  </div>
 </div>
 {% else %}<p class="empty">No board matches. Try another place, or other days.</p>{% endif %}
 <section class="how">
   <h2>From your picture to the street</h2>
   <ol>
-    <li><h3>You book</h3><p>Pick free days and upload a picture. You see the price before you send it.</p></li>
+    <li><h3>You book</h3><p>Pick free days and try your picture on the board. You see the price before you send it.</p></li>
     <li><h3>The owner approves</h3><p>They look at your ad and approve it, or reject it and tell you why.</p></li>
     <li><h3>The screen checks</h3><p>It shows only the exact picture that was approved and signed. Anything else is refused.</p></li>
     <li><h3>You see the plays</h3><p>Each time your ad is shown, the screen reports it and your count goes up.</p></li>

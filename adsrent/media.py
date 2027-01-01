@@ -17,8 +17,9 @@ class BadPicture(ValueError):
     pass
 
 
-def store(data: bytes, width: int, height: int) -> str:
-    """Save an ad picture sized for its board; returns the SHA-256 that names the file."""
+def store(data: bytes, width: int, height: int, fill: bool = False) -> str:
+    """Save an ad picture sized for its board; returns the SHA-256 that names the file. `fill` cuts the edges
+    instead of adding bars."""
     if not data or len(data) > MAX_BYTES:
         raise BadPicture("Choose a picture of up to 8 MB.")
     try:
@@ -35,7 +36,8 @@ def store(data: bytes, width: int, height: int) -> str:
 
     if on("reencode"):
         picture = ImageOps.exif_transpose(picture).convert("RGB")
-        picture = ImageOps.pad(picture, (width, height), color=(18, 30, 24))
+        size = (width, height)
+        picture = ImageOps.fit(picture, size) if fill else ImageOps.pad(picture, size, color=(16, 18, 30))
         clean = io.BytesIO()
         picture.save(clean, "JPEG", quality=88)
         data = clean.getvalue()

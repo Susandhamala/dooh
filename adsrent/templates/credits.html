@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Credits{% endblock %}
+{% block body %}
+<h1>Photo and map credits</h1>
+<p class="lead">The boards are examples. Each photo shows the kind of place a board stands in, not the board itself. We cropped and sharpened the photos and blanked the boards in them, so ads can be shown there. Those changed photos are shared under the same licences.</p>
+<ul class="plain">{% for place in settings.values() %}<li><div><a href="{{ place.credit[3] }}" rel="noreferrer">{{ place.credit[0] }}</a><small>{{ place.label }}</small></div><span>{{ place.credit[1] }}, <a href="https://creativecommons.org/licenses/{{ place.credit[2]|lower }}/2.0/" rel="noreferrer">CC {{ place.credit[2] }} 2.0</a></span></li>{% endfor %}
+<li><div><a href="https://www.openstreetmap.org/copyright" rel="noreferrer">OpenStreetMap</a><small>Map</small></div><span>© OpenStreetMap contributors</span></li>
+<li><div><a href="https://leafletjs.com" rel="noreferrer">Leaflet</a><small>Map software</small></div><span>BSD 2-Clause</span></li>
+<li><div><a href="https://github.com/EkType/Mukta" rel="noreferrer">Mukta</a><small>Typeface</small></div><span>Ek Type, SIL Open Font License</span></li></ul>
+{% endblock %}

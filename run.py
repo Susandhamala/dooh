@@ -21,7 +21,7 @@ from waitress import create_server
 from adsrent import create_app, services
 from adsrent.db import one
 from adsrent.security import secret_file
-from adsrent.seed import person, seed
+from adsrent.seed import person, refresh, seed
 
 ROOT = Path(__file__).parent
 DATA = ROOT / "instance"
@@ -114,6 +114,7 @@ def main() -> None:
     app = create_app(DATA)
     with app.app_context():
         seed()
+        refresh()
         code = None
         if command in ("demo", "lan") and not (DATA / "player" / "state.json").exists():
             code = services.make_code(person("user1"), one("SELECT * FROM boards ORDER BY id LIMIT 1"))

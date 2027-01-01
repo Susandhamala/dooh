@@ -4,7 +4,7 @@ import csv
 import io
 import json
 import time
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from flask import (Blueprint, Response, abort, current_app, flash, g, jsonify, redirect, render_template, request, send_file, session,
                    url_for)
@@ -39,6 +39,12 @@ def board_or_404(uid: str, mine: bool = False):
     return board
 
 
+def pins(boards) -> list[dict]:
+    return [{"id": board["uid"], "title": board["title"], "place": board["place"], "price": f"NPR {board['price']:,}",
+             "url": url_for("web.board", uid=board["uid"]), "lat": board["lat"], "lng": board["lng"]}
+            for board in boards if board["lat"] is not None]
+
+
 # --- public -----------------------------------------------------------------------------------
 
 @bp.get("/")
@@ -62,9 +68,8 @@ def home():
     on_air = {row["board_id"]: row for row in rows(
         "SELECT board_id, uid, brand FROM ads WHERE status = 'approved' AND first_day <= ? AND last_day >= ?"
         " ORDER BY id DESC", services.today().isoformat(), services.today().isoformat())}
-    hour = datetime.now(services.NEPAL).hour
-    sky = "dawn" if 5 <= hour < 8 else "day" if 8 <= hour < 17 else "dusk" if 17 <= hour < 19 else "night"
-    return render_template("home.html", boards=boards, asked=asked, on_air=on_air, sky=sky)
+    showing = [(board, on_air[board["id"]]) for board in boards if board["id"] in on_air]
+    return render_template("home.html", boards=boards, asked=asked, on_air=on_air, showing=showing, pins=pins(boards))
 
 
 @bp.route("/boards/<uid>", methods=["GET", "POST"])
@@ -79,9 +84,16 @@ def board(uid: str):
                    "Request sent. The board owner will answer it."):
             return redirect(url_for("web.ad", uid=made[0]))
     start = services.today()
-    taken = services.taken_per_day(found["id"], start, start + timedelta(days=34))
-    return render_template("board.html", board=found, taken=taken, categories=services.CATEGORIES,
-                           last_bookable=start + timedelta(days=services.BOOK_AHEAD_DAYS), form=request.form)
+    playing = rows(services.AD_SQL + "WHERE ads.board_id = ? AND ads.status = 'approved' AND ads.first_day <= ?"
+                   " AND ads.last_day >= ? ORDER BY ads.id", found["id"], start.isoformat(), start.isoformat())
+    return render_template("board.html", board=found, months=services.months(found), categories=services.CATEGORIES,
+                           today=start, last_bookable=start + timedelta(days=services.BOOK_AHEAD_DAYS), playing=playing,
+                           pins=pins([found]), form=request.form, max_days=services.MAX_DAYS)
+
+
+@bp.get("/credits")
+def credits():
+    return render_template("credits.html")
 
 
 @bp.route("/login", methods=["GET", "POST"])
@@ -126,7 +138,7 @@ def ads():
 @login_required
 def ad(uid: str):
     found = services.find_ad(g.user, uid) or abort(404)
-    return render_template("ad.html", ad=found)
+    return render_template("ad.html", ad=found, steps=services.timeline(found))
 
 
 @bp.get("/ads/<uid>/picture")

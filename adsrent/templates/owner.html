@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "parts.html" import ad_list, screen_card, csrf %}
 {% block title %}My boards{% endblock %}
+{% block head %}{% include "map_head.html" %}{% endblock %}
 {% block body %}
 <div class="heading"><h1>My boards</h1><a class="button quiet" href="#add">Add a board</a></div>
 {% if waiting %}
@@ -33,6 +34,12 @@
       <label>Width in pixels<input type="number" name="width" required min="200" max="3840" value="{{ form.width or 1920 }}"></label>
       <label>Height in pixels<input type="number" name="height" required min="200" max="3840" value="{{ form.height or 1080 }}"></label>
     </div>
+    <fieldset><legend>Where it stands</legend><div class="settings">
+      {% for key, place in settings.items() %}<label><input type="radio" name="setting" value="{{ key }}" {{ 'checked' if (form.setting or 'street') == key }}><img src="{{ url_for('static', filename='places/' ~ key ~ '.webp') }}" alt="" loading="lazy" width="1200" height="900"><span>{{ place.label }}</span></label>{% endfor %}
+    </div></fieldset>
+    <div><p class="legend">Press the map where the board is (optional)</p>
+      <div class="map small-map" data-pick role="region" aria-label="Map to mark the board"></div>
+      <div class="pair"><label>Latitude<input name="lat" inputmode="decimal" value="{{ form.lat }}"></label><label>Longitude<input name="lng" inputmode="decimal" value="{{ form.lng }}"></label></div></div>
     <label>What people should know (optional)<input name="about" maxlength="400" value="{{ form.about }}"></label>
     <button>Add board</button>
   </form>

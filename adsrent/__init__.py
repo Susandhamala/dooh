@@ -7,7 +7,7 @@ from flask import Flask, g, render_template
 
 import controls as control_list
 
-from . import db, device_api, security, services, web
+from . import db, device_api, places, security, services, web
 
 
 def create_app(data: Path | str, controls: frozenset = control_list.ALL) -> Flask:
@@ -29,7 +29,8 @@ def create_app(data: Path | str, controls: frozenset = control_list.ALL) -> Flas
     app.register_blueprint(web.bp)
     app.register_blueprint(device_api.bp)
     app.jinja_env.globals.update(csrf_token=security.csrf_token, slots=services.SLOTS, can_decide=services.can_decide,
-                                 ad_story=services.ad_story, shape=services.shape)
+                                 ad_story=services.ad_story, shape=services.shape,
+                                 setting_of=places.setting, settings=places.SETTINGS, booking_number=services.booking_number)
     app.jinja_env.filters.update(
         npr=lambda amount: f"NPR {amount:,}",
         day=lambda value: f"{date.fromisoformat(value):%d %b %Y}",
@@ -38,7 +39,7 @@ def create_app(data: Path | str, controls: frozenset = control_list.ALL) -> Flas
     @app.after_request
     def headers(response):
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self';"
+            "default-src 'self'; img-src 'self' blob: data: https://tile.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'self';"
             " frame-ancestors 'none'")
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
@@ -53,5 +54,5 @@ def create_app(data: Path | str, controls: frozenset = control_list.ALL) -> Flas
         app.register_error_handler(code, error_page)
 
     with app.app_context():
-        db.db().executescript(db.SCHEMA)
+        db.prepare()
     return app

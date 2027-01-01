@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "parts.html" import csrf, status, picture %}
+{% from "parts.html" import csrf, status, scene, picture %}
 {% block title %}{{ ad.brand }}{% endblock %}
 {% block body %}
 {% set deciding = can_decide(g.user, ad) and ad.status in ('pending', 'approved') %}
@@ -7,17 +7,20 @@
 <p class="lead">{{ ad_story(ad) }}</p>
 <div class="split">
   <section>
-    <div class="stand big"><div class="frame {{ shape(ad) }}">{{ picture(ad) }}</div><div class="legs"></div></div>
-    <details><summary>File fingerprint</summary><p class="hint">The screen plays this picture only while its SHA-256 is exactly:</p><code>{{ ad.sha256 }}</code></details>
+    {{ scene(ad, ad) }}
+    <details><summary>The picture itself</summary><div class="flat">{{ picture(ad) }}</div><p class="hint">The screen plays it only while its SHA-256 is exactly:</p><code>{{ ad.sha256 }}</code></details>
   </section>
-  <section class="panel">
+  <section class="ticket">
+    <header><span>Booking</span><b>{{ booking_number(ad) }}</b></header>
+    <ol class="timeline">{% for step in steps %}<li class="{{ 'done' if step.done }}"><b>{{ step.what }}</b><span>{{ step.when }}</span></li>{% endfor %}</ol>
+    {% if ad.reason %}<p class="alarm">Reason: {{ ad.reason }}</p>{% endif %}
     <dl>
-      <dt>Board</dt><dd><a href="{{ url_for('web.board', uid=ad.board_uid) }}">{{ ad.board }}</a></dd>
+      <dt>Board</dt><dd><a href="{{ url_for('web.board', uid=ad.board_uid) }}">{{ ad.board }}</a>, {{ ad.place }}</dd>
       <dt>Advertiser</dt><dd>{{ ad.advertiser }}</dd>
       <dt>About</dt><dd>{{ ad.category }}</dd>
       <dt>Days</dt><dd>{{ ad.first_day|day }} to {{ ad.last_day|day }}</dd>
-      <dt>Total</dt><dd>{{ ad.total|npr }}</dd>
       {% if ad.kind == 'digital' %}<dt>Plays</dt><dd>{{ ad.plays }}</dd>{% endif %}
+      <dt class="total">Total</dt><dd class="total">{{ ad.total|npr }}</dd>
     </dl>
     {% if deciding %}
     <form method="post" action="{{ url_for('web.decide', uid=ad.uid) }}" class="stack">

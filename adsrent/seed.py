@@ -12,12 +12,12 @@ from .db import one, tx
 PEOPLE = [("susan", "Susan", "user"), ("dhamala", "Dhamala", "superadmin"),
           *[(f"user{i}", f"User {i}", "user") for i in range(1, 6)]]
 BOARDS = [
-    ("user1", "Thamel Chowk LED", "digital", "Thamel, Kathmandu", 1280, 720, 4500, "Faces the main walking street. Lit from 7 am to 10 pm."),
-    ("user1", "New Road Gate screen", "digital", "New Road, Kathmandu", 1280, 720, 5200, "Above the gate, seen by shoppers from both sides."),
-    ("user2", "Lakeside café TV", "digital", "Lakeside, Pokhara", 1280, 720, 1200, "Indoor screen beside the counter."),
-    ("user2", "Koteshwor hoarding", "print", "Koteshwor, Kathmandu", 1500, 600, 3000, "Printed board at the ring road junction."),
-    ("user3", "Patan Durbar bus stop", "digital", "Patan, Lalitpur", 720, 1280, 1800, "Upright screen inside the shelter."),
-    ("user3", "Chitwan highway board", "print", "Bharatpur, Chitwan", 1500, 600, 2200, "Printed board on the highway into town."),
+    ("user1", "Thamel Chowk LED", "digital", "Thamel, Kathmandu", 1280, 720, 4500, "Faces the main walking street. Lit from 7 am to 10 pm.", "street", 27.7154, 85.3110),
+    ("user1", "New Road Gate screen", "digital", "New Road, Kathmandu", 800, 1160, 5200, "On the roof above the gate, seen from both sides of the road.", "rooftop", 27.7037, 85.3137),
+    ("user2", "Lakeside café TV", "digital", "Lakeside, Pokhara", 1280, 720, 1200, "On the wall beside the tables. People sit here for about an hour.", "cafe", 28.2096, 83.9571),
+    ("user2", "Koteshwor hoarding", "print", "Koteshwor, Kathmandu", 2070, 600, 3000, "Long board at the ring road junction, where traffic waits.", "hoarding", 27.6787, 85.3494),
+    ("user3", "Patan Durbar bus stop", "digital", "Patan, Lalitpur", 720, 1280, 1800, "Upright screen at eye level, beside the bench.", "shelter", 27.6727, 85.3250),
+    ("user3", "Chitwan highway board", "print", "Bharatpur, Chitwan", 1500, 600, 2200, "On the right as you drive into town.", "highway", 27.6990, 84.4300),
 ]
 
 
@@ -50,7 +50,7 @@ def seed() -> bool:
     if one("SELECT 1 FROM users"):
         return False
     add_people()
-    keys = ("title", "kind", "place", "width", "height", "price", "about")
+    keys = ("title", "kind", "place", "width", "height", "price", "about", "setting", "lat", "lng")
     boards = [services.add_board(person(owner), dict(zip(keys, map(str, rest)))) for owner, *rest in BOARDS]
     start = services.today()
     for index, user, brand, line, category, back, front, days, approve in [
@@ -66,3 +66,15 @@ def seed() -> bool:
         if approve:
             services.decide(one("SELECT * FROM users WHERE id = ?", board["owner_id"]), uid, "approved")
     return True
+
+
+def refresh() -> None:
+    """Give demo boards from an earlier version their place on the map. A board keeps its size once it has ads."""
+    for _, title, _, _, width, height, _, about, setting, lat, lng in BOARDS:
+        board = one("SELECT * FROM boards WHERE title = ? AND setting = ''", title)
+        if board:
+            with tx() as connection:
+                connection.execute("UPDATE boards SET about = ?, setting = ?, lat = ?, lng = ? WHERE id = ?",
+                                   (about, setting, lat, lng, board["id"]))
+                if not one("SELECT 1 FROM ads WHERE board_id = ?", board["id"]):
+                    connection.execute("UPDATE boards SET width = ?, height = ? WHERE id = ?", (width, height, board["id"]))

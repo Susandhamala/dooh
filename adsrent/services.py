@@ -8,7 +8,7 @@ import time
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
-from . import media
+from . import media, places
 from .db import one, rows, tx
 from .security import audit, on, platform_key, signing_key
 
@@ -67,11 +67,43 @@ def add_board(owner, form) -> str:
               number(form.get("height"), "Height", 200, 3840),
               number(form.get("price"), "Price per day", 1, 1_000_000),
               " ".join((form.get("about") or "").split())[:400])
+    setting = form.get("setting") or places.DEFAULT[kind]
+    if setting not in places.SETTINGS:
+        raise Refused("Choose where the board stands.")
+    values += (setting, *position(form.get("lat"), form.get("lng")))
     with tx() as connection:
-        connection.execute("INSERT INTO boards (uid, owner_id, title, kind, place, width, height, price, about)"
-                           " VALUES (?,?,?,?,?,?,?,?,?)", values)
+        connection.execute("INSERT INTO boards (uid, owner_id, title, kind, place, width, height, price, about, setting,"
+                           " lat, lng) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", values)
         audit(owner["username"], "board.added", values[0], values[2])
     return values[0]
+
+
+def position(lat: str | None, lng: str | None) -> tuple[float | None, float | None]:
+    """A point in Nepal, or nothing when the owner didn't mark one."""
+    if not lat and not lng:
+        return None, None
+    try:
+        point = float(lat or ""), float(lng or "")
+    except ValueError:
+        point = 0.0, 0.0
+    if not (26.3 <= point[0] <= 30.5 and 80.0 <= point[1] <= 88.3):
+        raise Refused("Mark a place in Nepal on the map.")
+    return round(point[0], 6), round(point[1], 6)
+
+
+def months(board) -> list[dict]:
+    """Every day that can be booked, month by month, with the places left on it."""
+    start = today()
+    left = {at: SLOTS[board["kind"]] - used
+            for at, used in taken_per_day(board["id"], start, start + timedelta(days=BOOK_AHEAD_DAYS)).items()}
+    result = []
+    for at, free in left.items():
+        if not result or at.day == 1:
+            first = at.replace(day=1)
+            # Weeks start on Sunday, as on Nepali calendars.
+            result.append({"name": f"{at:%B %Y}", "blank": (first.weekday() + 1) % 7 + at.day - 1, "days": []})
+        result[-1]["days"].append((at, free))
+    return result
 
 
 def taken_per_day(board_id: int, first: date, last: date) -> dict[date, int]:
@@ -113,7 +145,7 @@ def book(user, board, form, picture: bytes) -> str:
     brand = text(form.get("brand"), "Brand or business name", 60)
     if form.get("category") not in CATEGORIES:
         raise Refused("Choose what the ad is about.")
-    digest = media.store(picture, board["width"], board["height"])
+    digest = media.store(picture, board["width"], board["height"], fill=form.get("fit") == "fill")
     uid = str(uuid.uuid4())
     with tx() as connection:
         pending = one("SELECT COUNT(*) AS n FROM ads WHERE user_id = ? AND status = 'pending'", user["id"])["n"]
@@ -130,7 +162,7 @@ def book(user, board, form, picture: bytes) -> str:
     return uid
 
 
-AD_SQL = ("SELECT ads.*, boards.title AS board, boards.uid AS board_uid, boards.kind, boards.owner_id, boards.width,"
+AD_SQL = ("SELECT ads.*, boards.title AS board, boards.uid AS board_uid, boards.kind, boards.setting, boards.place, boards.owner_id, boards.width,"
           " boards.height, users.name AS advertiser, (SELECT COUNT(*) FROM plays WHERE ad_id = ads.id) AS plays"
           " FROM ads JOIN boards ON boards.id = ads.board_id JOIN users ON users.id = ads.user_id ")
 
@@ -149,6 +181,32 @@ def ad_story(ad) -> str:
     if ad["status"] == "cancelled":
         return "You cancelled it." if not ad["reason"] else ad["reason"]
     return f"{'Rejected' if ad['status'] == 'rejected' else 'Taken down'}: {ad['reason']}"
+
+
+def booking_number(ad) -> str:
+    return f"ARC-{ad['uid'][:8].upper()}"
+
+
+def timeline(ad) -> list[dict]:
+    """The steps of a booking: what happened, when, and what comes next."""
+    answered = one("SELECT at FROM audit WHERE target = ? AND action IN ('ad.approved','ad.rejected') ORDER BY id LIMIT 1",
+                   ad["uid"])
+    closed = one("SELECT at FROM audit WHERE target = ? AND action IN ('ad.removed','ad.cancelled') ORDER BY id LIMIT 1",
+                 ad["uid"])
+    now, moment = today().isoformat(), "{:%d %b %Y, %H:%M}".format
+    at = lambda row: moment(datetime.fromtimestamp(row["at"], NEPAL)) if row else ""  # noqa: E731
+    day_name = lambda value: f"{date.fromisoformat(value):%d %b %Y}"  # noqa: E731
+    steps = [{"what": "Request sent", "when": at({"at": ad["created_at"]}), "done": True}]
+    if ad["status"] == "rejected":
+        return [*steps, {"what": "Rejected by the owner", "when": at(answered), "done": True}]
+    if answered or not closed:
+        steps.append({"what": "Approved by the owner" if answered else "The owner answers", "when": at(answered),
+                      "done": bool(answered)})
+    if closed:
+        return [*steps, {"what": "Taken down" if ad["status"] == "removed" else "Cancelled", "when": at(closed), "done": True}]
+    return [*steps,
+            {"what": "On the board", "when": f"From {day_name(ad['first_day'])}", "done": bool(answered) and ad["first_day"] <= now},
+            {"what": "Finished", "when": f"After {day_name(ad['last_day'])}", "done": bool(answered) and ad["last_day"] < now}]
 
 
 def can_decide(user, ad) -> bool:

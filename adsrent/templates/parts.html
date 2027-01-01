@@ -2,6 +2,15 @@
 {% macro status(value) %}<span class="status {{ value }}">{{ {'pending': 'Waiting', 'approved': 'Approved', 'rejected': 'Rejected', 'cancelled': 'Cancelled', 'removed': 'Taken down'}[value] }}</span>{% endmacro %}
 {% macro picture(ad) %}<img src="{{ url_for('web.picture', uid=ad.uid) }}" alt="Ad for {{ ad.brand }}" loading="lazy">{% endmacro %}
 
+{# A real place with the ad on its board. app.js bends the face to the board's corners. #}
+{% macro scene(board, ad=none, empty='Your ad here') %}
+{% set place = setting_of(board) %}
+<div class="scene {{ board.kind }}" data-corners="{{ place.corners|tojson|forceescape }}" data-ratio="{{ place.ratio }}">
+  <img class="photo" src="{{ url_for('static', filename='places/' ~ place.key ~ '.webp') }}" alt="" width="1200" height="900">
+  <div class="face">{% if ad %}<img src="{{ url_for('web.picture', uid=ad.uid) }}" alt="Ad for {{ ad.brand }}">{% else %}<span>{{ empty }}</span>{% endif %}{{ caller() if caller }}</div>
+</div>
+{% endmacro %}
+
 {% macro ad_list(ads, people=false) %}
 <ul class="ad-list">
   {% for ad in ads %}

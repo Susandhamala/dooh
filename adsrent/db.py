@@ -13,7 +13,8 @@ CREATE TABLE IF NOT EXISTS boards (
   id INTEGER PRIMARY KEY, uid TEXT NOT NULL UNIQUE, owner_id INTEGER NOT NULL REFERENCES users(id),
   title TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('digital','print')), place TEXT NOT NULL,
   width INTEGER NOT NULL, height INTEGER NOT NULL, price INTEGER NOT NULL CHECK (price > 0),
-  about TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1);
+  about TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1,
+  setting TEXT NOT NULL DEFAULT '', lat REAL, lng REAL);
 CREATE TABLE IF NOT EXISTS ads (
   id INTEGER PRIMARY KEY, uid TEXT NOT NULL UNIQUE, board_id INTEGER NOT NULL REFERENCES boards(id),
   user_id INTEGER NOT NULL REFERENCES users(id), brand TEXT NOT NULL, category TEXT NOT NULL,
@@ -58,6 +59,15 @@ def close(_error=None) -> None:
     connection = g.pop("db", None)
     if connection is not None:
         connection.close()
+
+
+def prepare() -> None:
+    """Make the tables, and add the columns that databases from earlier versions lack."""
+    db().executescript(SCHEMA)
+    have = {row["name"] for row in rows("PRAGMA table_info(boards)")}
+    for column in ("setting TEXT NOT NULL DEFAULT ''", "lat REAL", "lng REAL"):
+        if column.split()[0] not in have:
+            db().execute(f"ALTER TABLE boards ADD COLUMN {column}")
 
 
 def one(sql: str, *args):

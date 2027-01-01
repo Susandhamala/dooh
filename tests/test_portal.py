@@ -122,3 +122,63 @@ def test_deleted_log_entry_is_noticed(world):
         assert broken_audit_entry() is None
         db().execute("DELETE FROM audit WHERE id = 2")
         assert broken_audit_entry() == 3
+
+
+def test_board_on_the_map(world):
+    form = {"csrf": "known", "title": "</script><b>Board", "kind": "digital", "place": "Patan", "width": "800",
+            "height": "600", "price": "500", "setting": "cafe", "lat": "27.67", "lng": "85.32"}
+    owner = world.browser("user1")
+    assert owner.post("/owner", data=form).status_code == 302
+    page = world.browser().get("/").text
+    assert "27.67" in page and "places/cafe.webp" in page and "<b>Board" not in page
+    for wrong in ({"lat": "51.5", "lng": "0"}, {"lat": "nan", "lng": "85"}, {"lat": "27.67", "lng": ""}, {"setting": "moon"}):
+        assert owner.post("/owner", data={**form, **wrong}).status_code == 200
+    assert world.value("SELECT COUNT(*) FROM boards") == 3
+
+
+def test_calendar_shows_full_days(world):
+    with world.app.app_context():
+        for name in ("user2", "user3", "user4", "user5", "susan"):
+            world.book(name, world.board, name)
+        board = one("SELECT * FROM boards WHERE uid = ?", world.board)
+        months = services.months(board)
+        days = [day for month in months for day in month["days"]]
+        assert [left for _, left in days[:4]] == [0, 0, 0, 6]
+        assert len(days) == services.BOOK_AHEAD_DAYS + 1
+        for month in months:
+            at = month["days"][0][0]
+            assert month["blank"] == (at.replace(day=1).weekday() + 1) % 7 + at.day - 1
+
+
+def test_booking_timeline(world):
+    browser = world.browser("susan")
+    page = browser.get(f"/ads/{world.ad}").text
+    assert "ARC-" + world.ad[:8].upper() in page and "Approved by the owner" in page
+    browser.post(f"/ads/{world.ad}/cancel", data={"csrf": "known"})
+    page = browser.get(f"/ads/{world.ad}").text
+    assert "Cancelled" in page and "On the board" not in page
+
+
+def test_picture_can_fill_the_board(world):
+    from PIL import Image
+    with world.app.app_context():
+        red = seed.poster("", "", "red", "red", (400, 400))
+        edge = lambda fill: Image.open(media.path(media.store(red, 320, 200, fill=fill))).getpixel((2, 100))
+        assert edge(True)[0] > 200 > edge(False)[0]
+
+
+def test_older_database_gets_its_new_columns(tmp_path):
+    import sqlite3
+    from adsrent import create_app
+    create_app(tmp_path)
+    old = sqlite3.connect(tmp_path / "adsrent.db")
+    for column in ("setting", "lat", "lng"):
+        old.execute(f"ALTER TABLE boards DROP COLUMN {column}")
+    old.commit()
+    old.close()
+    app = create_app(tmp_path)
+    with app.app_context():
+        assert seed.seed()
+        db().execute("UPDATE boards SET setting = '', lat = NULL, lng = NULL")
+        seed.refresh()
+        assert one("SELECT COUNT(*) AS n FROM boards WHERE lat IS NULL")["n"] == 0

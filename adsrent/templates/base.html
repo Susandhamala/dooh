@@ -6,6 +6,7 @@
   <title>{% block title %}Rent a billboard{% endblock %} | AdsRentCyber</title>
   <link rel="icon" href="{{ url_for('static', filename='icon.svg') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {% block head %}{% endblock %}
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </head>
 <body>
@@ -33,11 +34,10 @@
       {% else %}<a class="button small" href="{{ url_for('web.login') }}">Sign in</a>{% endif %}
     </div>
   </header>
-  {% block hero %}{% endblock %}
-  <main id="main">
+    <main id="main">
     {% for kind, message in get_flashed_messages(with_categories=true) %}<p class="notice {{ kind }}" role="status">{{ message }}</p>{% endfor %}
     {% block body %}{% endblock %}
   </main>
-  <footer>An academic prototype. Accounts and brands are made up, and no money changes hands.</footer>
+  <footer>An academic prototype. Accounts and brands are made up, and no money changes hands. <a href="{{ url_for('web.credits') }}">Photo and map credits</a></footer>
 </body>
 </html>
