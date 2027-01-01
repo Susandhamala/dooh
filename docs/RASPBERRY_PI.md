@@ -4,7 +4,8 @@ One Pi is one screen. Each Pi makes its own key when you pair it, so you can add
 
 ## You need
 
-- A Raspberry Pi 3, 4 or 5 with **Raspberry Pi OS with desktop** (Bookworm or newer), set to log in by itself
+- A Raspberry Pi 3, 4 or 5 with **Raspberry Pi OS** (Bookworm or newer). With desktop, set it to log in by itself. Without desktop (Lite) works
+  too: the installer adds a small program, `cage`, that shows only the ads
 - A display on HDMI
 - The Pi and the laptop on the same Wi-Fi or cable network
 
@@ -22,7 +23,8 @@ One Pi is one screen. Each Pi makes its own key when you pair it, so you can add
    **Copy**.
 3. **Pi:** open Terminal, paste the command and press Enter. The portal says **Connected** when it worked.
    No way to paste? Turn on SSH on the Pi (`sudo raspi-config`, Interface Options) and run the command over SSH.
-4. **Pi:** `sudo reboot`. The ads fill the display, now and after every start.
+4. **Pi with desktop:** `sudo reboot`. **Without desktop:** nothing more to do. The ads fill the display, now and after
+   every start.
 
 For a second Pi, press **Pair a screen** on another board. Pairing a second Pi with the same board revokes the first.
 
@@ -58,4 +60,5 @@ Run the same on the laptop with `.venv/bin/python -m player.timing` and compare.
 | Refused: … Bad signature or clock | The Pi's clock is wrong. Give it internet, or `sudo date -s "2027-01-01 15:30"` |
 | Offline after the laptop changed Wi-Fi | On the Pi: `./pi/install.sh http://NEW-ADDRESS:5051`. The pairing stays |
 | A desktop but no ads | `journalctl --user -u adsrentcyber -f` shows what the player is doing |
+| No desktop, and no ads on the display | `journalctl -u adsrentcyber-display -n 50` |
 | You want the Pi back | `./pi/install.sh --remove`, then `sudo reboot` |

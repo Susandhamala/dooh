@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Turns a Raspberry Pi (Raspberry Pi OS with desktop) into an AdsRentCyber screen.
+# Turns a Raspberry Pi (Raspberry Pi OS, with or without desktop) into an AdsRentCyber screen.
 #
 #   ./pi/install.sh http://LAPTOP:5051 PAIRING-CODE   pair this Pi and start showing ads
 #   ./pi/install.sh http://LAPTOP:5051                the laptop's address changed; keep the pairing
@@ -10,6 +10,7 @@ ROOT=$PWD
 DATA=$HOME/.local/share/adsrentcyber
 UNIT=$HOME/.config/systemd/user/adsrentcyber.service
 AUTOSTART=$HOME/.config/autostart/adsrentcyber.desktop
+DISPLAY_UNIT=/etc/systemd/system/adsrentcyber-display.service  # only on a Pi without a desktop
 
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 stop() { printf '\n%s\n' "$*" >&2; exit 1; }
@@ -18,6 +19,11 @@ stop() { printf '\n%s\n' "$*" >&2; exit 1; }
 
 if [ "${1:-}" = "--remove" ]; then
   systemctl --user disable --now adsrentcyber.service 2>/dev/null || true
+  if [ -f "$DISPLAY_UNIT" ]; then
+    sudo systemctl disable --now adsrentcyber-display.service
+    sudo rm -f -- "$DISPLAY_UNIT"
+    sudo systemctl daemon-reload
+  fi
   rm -rf -- "$UNIT" "$AUTOSTART" "$DATA"
   systemctl --user daemon-reload
   say "Removed. Restart the Pi to close the ad window. In the portal, press Revoke for this screen."
@@ -50,9 +56,12 @@ if command -v timedatectl >/dev/null && [ "$(timedatectl show -p NTPSynchronized
 fi
 
 say "2 of 4  Installing what the screen needs"
+DESKTOP=yes
+[ "$(systemctl get-default)" = graphical.target ] || DESKTOP=no
 NEED=()
 python3 -c 'import ensurepip' 2>/dev/null || NEED+=(python3-venv)
 command -v chromium >/dev/null || command -v chromium-browser >/dev/null || NEED+=(chromium)
+[ $DESKTOP = yes ] || command -v cage >/dev/null || NEED+=(cage)  # shows one program full screen without a desktop
 if [ ${#NEED[@]} -gt 0 ]; then sudo apt-get update -q && sudo apt-get install -y -q "${NEED[@]}"; fi
 [ -x .venv-player/bin/python ] || python3 -m venv .venv-player
 .venv-player/bin/pip install -q -r pi/requirements.txt
@@ -82,22 +91,57 @@ NoNewPrivileges=yes
 [Install]
 WantedBy=default.target
 UNIT_FILE
-cat > "$AUTOSTART" <<DESKTOP_FILE
+systemctl --user daemon-reload
+systemctl --user enable adsrentcyber.service
+systemctl --user restart adsrentcyber.service
+sudo loginctl enable-linger "$USER"
+
+# The player from the first version of this repository would fight over the display. Its files stay.
+if systemctl is-enabled --quiet dooh-player.service 2>/dev/null; then
+  sudo systemctl disable --now dooh-player.service
+  echo "Turned off the old dooh-player. To bring it back: sudo systemctl enable --now dooh-player"
+fi
+
+if [ $DESKTOP = yes ]; then
+  cat > "$AUTOSTART" <<DESKTOP_FILE
 [Desktop Entry]
 Type=Application
 Name=AdsRentCyber screen
 Exec="$ROOT/pi/show.sh"
 DESKTOP_FILE
-systemctl --user daemon-reload
-systemctl --user enable adsrentcyber.service
-systemctl --user restart adsrentcyber.service
-sudo loginctl enable-linger "$USER"
-if command -v raspi-config >/dev/null; then sudo raspi-config nonint do_blanking 1; fi  # 1 = never turn the display off
-
-if [ "$(systemctl get-default)" != graphical.target ]; then
-  say "Paired and playing, but this Pi starts without a desktop, so nothing is on the display."
-  echo "Use Raspberry Pi OS with desktop, or turn it on: sudo raspi-config, System Options, Boot, Desktop Autologin."
-else
+  if command -v raspi-config >/dev/null; then sudo raspi-config nonint do_blanking 1; fi  # 1 = never turn the display off
   say "Done. Restart the Pi and the ads fill the display:  sudo reboot"
+else
+  rm -f -- "$AUTOSTART"
+  # Its own terminal (7), so the login on terminal 1 still works with a keyboard: Ctrl+Alt+F1.
+  sudo tee "$DISPLAY_UNIT" >/dev/null <<DISPLAY_FILE
+[Unit]
+Description=AdsRentCyber ads on the display
+After=systemd-user-sessions.service systemd-logind.service
+
+[Service]
+User=$USER
+PAMName=login
+TTYPath=/dev/tty7
+TTYReset=yes
+TTYVHangup=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty7
+UtmpMode=user
+ExecStartPre=+/usr/bin/chvt 7
+ExecStart=/usr/bin/cage -s -- "$ROOT/pi/show.sh"
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+DISPLAY_FILE
+  sudo systemctl daemon-reload
+  sudo systemctl enable adsrentcyber-display.service
+  sudo systemctl restart adsrentcyber-display.service
+  say "Done. The ads fill the display in a few seconds, and after every start."
+  echo "What the display is doing:  journalctl -u adsrentcyber-display -f"
 fi
 echo "What the player is doing:  journalctl --user -u adsrentcyber -f"
