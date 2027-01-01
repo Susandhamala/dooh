@@ -1,0 +1,6 @@
+operation,runs,median_ms,p95_ms
+Sign a playlist,1000,0.0304,0.0307
+Player checks a playlist,1000,0.1038,0.1058
+Player hashes a 200 KB picture,1000,0.1155,0.1171
+Portal checks a player's request signature,1000,0.0982,0.0998
+Write one audit entry (with disk),1000,9.8533,12.0262

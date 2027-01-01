@@ -1,0 +1,15 @@
+attack,stride,control,control_text,without,without_evidence,with,with_evidence,stopped
+Forge a playlist,Tampering,signature,Ed25519 signature on every playlist,True,player accepted it,False,player refused: signature is not the platform's,True
+Replay an old playlist,Tampering,version,Playlist version may never go back,True,"after take-down, player accepted it",False,"after take-down, player refused: playlist is older than the last one",True
+Block updates to keep a removed ad on,Denial of service,expiry,Playlist stops being valid after 6 hours,True,taken-down ad still on screen 6 hours after updates were blocked,False,taken-down ad gone 6 hours after updates were blocked,True
+Send one board's playlist to another,Spoofing,screen_binding,Playlist names the one board it is for,True,player accepted it,False,player refused: playlist is for another board,True
+Swap the picture on its way,Tampering,file_hash,SHA-256 of every ad file is in the signed playlist,True,player stored the attacker's file,False,player refused: an ad file is not the approved one,True
+Invent plays without a player key,Spoofing,device_auth,Each player signs its requests with its own key,True,"server answered 200, 50 fake plays counted",False,"server answered 401, 0 fake plays counted",True
+Use a stolen player after it was revoked,Spoofing,device_revocation,A revoked player is refused at once,True,revoked player still got the playlist,False,server answered 401,True
+Send a real play report again,Tampering,play_replay,Each play has an ID that counts once,True,"1 real play sent 21 times, counted 21",False,"1 real play sent 21 times, counted 1",True
+Open another user's unpublished ad,Information disclosure,object_access,Users only open ads that concern them,True,"server answered 200, ad details shown",False,"server answered 404, ad details hidden",True
+Approve your own ad,Elevation of privilege,approval_right,Only the board owner or superadmin approves an ad,True,ad is approved,False,ad is pending,True
+Hide a script inside a picture,Tampering,reencode,Uploads are decoded and written again as a clean JPEG,True,script still inside the stored picture,False,script gone from the stored picture,True
+Cancel an ad from another website,Spoofing,csrf,Every form carries a secret token,True,victim's ad is cancelled,False,victim's ad is approved,True
+Guess a password,Spoofing,login_limit,5 wrong passwords lock sign-in for 5 minutes,True,signed in on guess 9,False,"9 guesses, including the right one, and still out",True
+Rewrite who approved an ad,Repudiation,audit_chain,Every log entry is chained to the one before with a keyed hash,True,nobody noticed,False,check points at entry 4,True
