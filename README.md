@@ -11,6 +11,7 @@ and the player beside the screen checks that signature, and every picture, befor
 Needs Python 3.12 or newer on Linux. The first start installs what it needs.
 
 ```bash
+git clone https://github.com/Susandhamala/dooh.git && cd dooh
 ./start.sh            # portal + one paired screen
 ./start.sh portal     # portal only
 ./start.sh reset      # delete local data and start clean
