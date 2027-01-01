@@ -57,7 +57,18 @@ Out of scope: someone with root on the portal, someone who physically replaces t
 **Pairing.** The owner gets a one-time code that lasts 10 minutes. Its second half is a 128-bit fingerprint of the
 platform's signing key, so the player knows which platform to trust before it has talked to it.
 
+**The door for real screens.** `./start.sh pi` listens on one private network address, port 5051, and passes on only
+`/device/...`. The pages, with their public demo passwords, stay on 127.0.0.1.
+
+**Screen status.** Every 10 seconds a player reports its machine, temperature, playlist version, the ad on show and the
+last thing it refused. A new refusal becomes an entry in the audit log and an alarm in the control room, so an attack on
+the road to a screen is seen, not only stopped. An attacker who blocks all traffic also blocks the report; the screen
+then shows as offline after a minute.
+
 ## Known limits
+
+- **A pairing code can be used by whoever sends it first.** Someone listening on the Wi-Fi during pairing could race the
+  real screen. The real one then fails to pair, which the owner sees, and revoking shuts the other one out.
 
 - **A stolen, unrevoked player can report false plays** of ads booked on its own board. A signature proves who sent a
   report, not that a person could see the screen.

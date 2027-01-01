@@ -13,6 +13,7 @@ Needs Python 3.12 or newer on Linux. The first start installs what it needs.
 ```bash
 git clone https://github.com/Susandhamala/dooh.git && cd dooh
 ./start.sh            # portal + one paired screen
+./start.sh pi         # portal + a door on your Wi-Fi for Raspberry Pi screens
 ./start.sh portal     # portal only
 ./start.sh reset      # delete local data and start clean
 ```
@@ -26,15 +27,19 @@ git clone https://github.com/Susandhamala/dooh.git && cd dooh
 | `user1` to `user5` | same as username | users; `user1`, `user2` and `user3` own boards |
 | `dhamala` | `dhamala` | superadmin |
 
-These passwords are public on purpose, so the portal only listens on this computer. Never put it on a network.
+These passwords are public on purpose, so the pages only open on this computer. `./start.sh pi` opens a second address
+(port 5051) for screens only: it answers signed requests from paired players and nothing else.
+
+**Raspberry Pi screens:** see [docs/RASPBERRY_PI.md](docs/RASPBERRY_PI.md).
 
 ## Five-minute demo
 
 1. Sign in as `susan`, open **New Road Gate screen**, book today and upload a picture.
 2. Sign in as `user1`, open **My boards**, open the request and approve it.
-3. Under **My boards**, press **Pair a player** for that board and run the command it gives. The ad appears.
+3. Under **My boards**, press **Pair a screen** for that board and run the command it gives. The ad appears.
 4. Stop the portal (Ctrl+C) with the screen from step 3 still running: it keeps playing from its own verified copy.
-5. Start the portal, sign in as `dhamala`, open **Security lab** and run all attacks. Then open **Audit log**.
+5. Start the portal, sign in as `dhamala`, open **Security lab** and run all attacks. Then look at **Control room**
+   and **Audit log**.
 
 ## Tests and measurements
 
@@ -49,6 +54,8 @@ These passwords are public on purpose, so the portal only listens on this comput
 |---|---|
 | `adsrent/` | The portal: pages (`web.py`), rules (`services.py`), keys, login and audit (`security.py`), player API (`device_api.py`) |
 | `player/` | The screen player; `agent.py` holds every check it makes |
+| `pi/` | Installer that turns a Raspberry Pi into a screen |
+| `controls.py` | The list of security controls under study |
 | `lab/` | One attack per control, and the runner |
 | `tests/` | Portal, player and attack tests |
 | `docs/DESIGN.md` | Architecture, threat model, controls and known limits |

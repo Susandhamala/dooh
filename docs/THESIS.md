@@ -57,7 +57,7 @@ All 14 attacks worked without their control and were stopped with every control 
 | Send one board's playlist to another | Spoofing | Playlist names the one board it is for | player accepted it | player refused: playlist is for another board |
 | Swap the picture on its way | Tampering | SHA-256 of every ad file is in the signed playlist | player stored the attacker's file | player refused: an ad file is not the approved one |
 | Invent plays without a player key | Spoofing | Each player signs its requests with its own key | server answered 200, 50 fake plays counted | server answered 401, 0 fake plays counted |
-| Use a stolen player after it was revoked | Spoofing | A revoked player is refused at once | revoked player still got the playlist | server answered 401 |
+| Use a stolen player after it was revoked | Spoofing | A revoked player is refused at once | revoked player still got the playlist | server answered 401: Unknown or revoked player. |
 | Send a real play report again | Tampering | Each play has an ID that counts once | 1 real play sent 21 times, counted 21 | 1 real play sent 21 times, counted 1 |
 | Open another user's unpublished ad | Information disclosure | Users only open ads that concern them | server answered 200, ad details shown | server answered 404, ad details hidden |
 | Approve your own ad | Elevation of privilege | Only the board owner or superadmin approves an ad | ad is approved | ad is pending |
@@ -73,10 +73,10 @@ All 14 attacks worked without their control and were stopped with every control 
 | Operation | Median (ms) | 95th percentile (ms) |
 |---|---|---|
 | Sign a playlist | 0.03 | 0.03 |
-| Player checks a playlist | 0.10 | 0.11 |
+| Player checks a playlist | 0.10 | 0.10 |
 | Player hashes a 200 KB picture | 0.12 | 0.12 |
 | Portal checks a player's request signature | 0.10 | 0.10 |
-| Write one audit entry (with disk) | 9.85 | 12.03 |
+| Write one audit entry (with disk) | 9.75 | 12.14 |
 
 Checking a playlist costs the player about a tenth of a millisecond, once every 10 seconds. The largest cost is writing
 an audit entry; that time includes the database saving to disk, not only the hash.
@@ -93,7 +93,7 @@ an audit entry; that time includes the database saving to disk, not only the has
 
 1. Expiry trade-off: for 1, 3, 6 and 12 hours, compare how long a removed ad can stay up with how long a screen
    survives an outage.
-2. Repeat the timings on a Raspberry Pi.
+2. Repeat the timings on a Raspberry Pi with `.venv-player/bin/python -m player.timing`, and compare with the laptop.
 3. Independent penetration test of the portal, with findings and fixes.
 4. Move the signing key to a separate process and attack the portal again.
 
