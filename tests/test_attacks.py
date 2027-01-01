@@ -2,7 +2,7 @@
 
 import pytest
 
-from adsrent.controls import ALL, CONTROLS
+from controls import ALL, CONTROLS
 from lab.attacks import ATTACKS
 from lab.world import World
 

@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from adsrent import device_api, security, services
-from adsrent.controls import ALL
+from controls import ALL
 from player.agent import b64, verify
 
 from .runner import run_attacks

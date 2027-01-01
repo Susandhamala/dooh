@@ -16,7 +16,7 @@ from pathlib import Path
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
-from adsrent.controls import ALL
+from controls import ALL
 
 NEPAL = timezone(timedelta(hours=5, minutes=45))
 
@@ -53,6 +53,14 @@ def verify(envelope: dict, platform_key: bytes, board: str, seen_version: int, s
         raise Rejected("signature is not the platform's") from error
     except (KeyError, TypeError, ValueError) as error:
         raise Rejected("playlist is damaged") from error
+
+
+def reason(answer: bytes) -> str:
+    """The server's own words about what went wrong."""
+    try:
+        return str(json.loads(answer)["error"])[:120]
+    except (KeyError, TypeError, ValueError):
+        return "no reason given"
 
 
 def write(path: Path, data: bytes) -> None:
@@ -111,7 +119,7 @@ class Agent:
                                                   "X-Signature": b64(self._key().sign(message)),
                                                   "Content-Type": "application/json"}, body)
         if status != 200:
-            raise Rejected(f"server answered {status}")
+            raise Rejected(f"server answered {status}: {reason(answer)}")
         return answer
 
     def enrol(self, pairing_code: str) -> None:
@@ -123,7 +131,7 @@ class Agent:
         status, answer = self.send("POST", "/device/enrol", {"Content-Type": "application/json"},
                                    json.dumps(body).encode())
         if status != 200:
-            raise Rejected(f"enrolment failed: {answer[:200].decode(errors='replace').strip()}")
+            raise Rejected(f"enrolment failed: {reason(answer)}")
         given = json.loads(answer)
         if hashlib.sha256(base64.b64decode(given["platform_key"])).hexdigest()[:32] != fingerprint:
             raise Rejected("this server's key does not match the pairing code")
@@ -172,6 +180,10 @@ class Agent:
         self.queue.append({"id": str(uuid.uuid4()), "ad": item["ad"], "at": int(self.clock())})
         self.queue = self.queue[-5000:]
         self._save("plays.json", self.queue)
+
+    def tell(self, status: dict) -> None:
+        """Say how this screen is doing: health, and the last thing it refused."""
+        self.request("POST", "/device/status", json.dumps({**status, "version": self.state["version"]}).encode())
 
     def report(self) -> None:
         """Send finished plays. A batch sent twice still counts once, by its IDs."""

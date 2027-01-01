@@ -4,30 +4,37 @@
 <title>Screen</title>
 <link rel="icon" href="data:,">
 <style>
-  html, body { margin: 0; height: 100%; background: #0c1511; color: #f4f6f1; font-family: system-ui, sans-serif; overflow: hidden; }
-  img { width: 100%; height: 100%; object-fit: contain; display: block; }
-  #empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: .5rem; }
-  #empty b { font-size: 6vmin; } #empty span { font-size: 3vmin; opacity: .75; }
-  #note { position: absolute; left: 1rem; bottom: 1rem; background: #f2b01e; color: #17231d; padding: .4rem .8rem; border-radius: 4px; }
+  html, body { margin: 0; height: 100%; background: #131a45; color: #fff; font-family: system-ui, sans-serif; overflow: hidden; cursor: none; }
+  img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #0b0f2c; }
+  #empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 1.5vmin; background: linear-gradient(#131a45, #33408f); border-bottom: 3vmin solid #f5a623; }
+  #empty b { font-size: 9vmin; line-height: 1.1; } #empty span { font-size: 4vmin; } #clock { color: #f5c35a; }
+  #note { position: absolute; left: 2vmin; bottom: 2vmin; max-width: 80%; background: #f5a623; color: #1c2350; font-size: 2.2vmin; padding: 1vmin 1.6vmin; border-radius: .6vmin; }
   [hidden] { display: none !important; }
 </style>
 <img id="ad" alt="" hidden>
-<div id="empty"><b id="title"></b><span>This screen is free</span></div>
+<div id="empty"><b>Your ad here</b><span id="title"></span><span id="clock"></span></div>
 <div id="note" hidden></div>
 <script>
   let shown = null;
   const get = id => document.getElementById(id);
   async function tick() {
+    get('clock').textContent = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Kathmandu', hour: '2-digit', minute: '2-digit' });
     try {
       const now = await (await fetch('/now')).json();
       get('title').textContent = document.title = now.title;
       get('note').textContent = now.note;
       get('note').hidden = !now.note;
+      if (now.ad && now.ad !== shown) {
+        const next = new Image();
+        next.src = '/picture?' + now.ad;
+        await next.decode();
+        get('ad').src = next.src;
+        get('ad').alt = now.brand;
+      }
       get('empty').hidden = !!now.ad;
       get('ad').hidden = !now.ad;
-      if (now.ad && now.ad !== shown) { get('ad').src = '/picture?' + now.ad; get('ad').alt = now.brand; }
       shown = now.ad;
-    } catch { get('note').textContent = 'The player has stopped'; get('note').hidden = false; }
+    } catch { get('note').textContent = 'The player has stopped. It starts again by itself.'; get('note').hidden = false; }
   }
   tick();
   setInterval(tick, 1000);

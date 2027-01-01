@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import platform
 import threading
 import time
 import urllib.error
@@ -12,6 +13,7 @@ from pathlib import Path
 from .agent import Agent, Rejected
 
 SYNC_SECONDS = 10
+OFFLINE_SECONDS = 30  # wait longer between tries, so the ads keep turning
 PAGE = (Path(__file__).parent / "screen.html").read_bytes()
 
 
@@ -19,11 +21,25 @@ def http(server: str):
     def send(method, path, headers, body):
         request = urllib.request.Request(server + path, data=body or None, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(request, timeout=10) as answer:
+            with urllib.request.urlopen(request, timeout=5) as answer:
                 return answer.status, answer.read()
         except urllib.error.HTTPError as error:
             return error.code, error.read()
     return send
+
+
+def read(path: str) -> str:
+    try:
+        return Path(path).read_text().strip("\0\n ")
+    except OSError:
+        return ""
+
+
+def health() -> dict:
+    """Board model and temperature, where the system offers them (a Raspberry Pi does)."""
+    temperature = read("/sys/class/thermal/thermal_zone0/temp")
+    return {"model": read("/proc/device-tree/model") or platform.node(),
+            "temperature": int(temperature) // 1000 if temperature.lstrip("-").isdigit() else None}
 
 
 class Screen:
@@ -59,6 +75,7 @@ def main() -> None:
     options.add_argument("--server", default="http://127.0.0.1:5050")
     options.add_argument("--code", help="pairing code from My boards (first time only)")
     options.add_argument("--folder", default="instance/player", help="where this screen keeps its key and ads")
+    options.add_argument("--pair-only", action="store_true", help="pair, then stop (the installer uses this)")
     options.add_argument("--port", type=int, default=5100)
     args = options.parse_args()
 
@@ -71,6 +88,10 @@ def main() -> None:
     if not agent.enrolled:
         raise SystemExit("This screen is not paired yet. Get a code from My boards and pass --code.")
 
+    if args.pair_only:
+        print(f"Paired with {agent.state['title']}.")
+        return
+
     screen = Screen(agent.state["title"])
     serve(screen, args.port)
     print(f"{agent.state['title']} is showing at http://127.0.0.1:{args.port}", flush=True)
@@ -79,14 +100,19 @@ def main() -> None:
     while True:
         if time.monotonic() >= next_sync:
             next_sync = time.monotonic() + SYNC_SECONDS
+            note = ""
             try:
-                agent.sync()
-                agent.report()
-                note = ""
+                try:
+                    agent.sync()
+                    agent.report()
+                except Rejected as error:
+                    note = f"Refused: {error}"
+                agent.tell({**health(), "note": note, "showing": (screen.now["ad"] or "")[:36]})
             except Rejected as error:
-                note = f"Refused: {error}"
+                note = note or f"Refused: {error}"
             except OSError:
                 note = "Offline, playing from this computer"
+                next_sync = time.monotonic() + OFFLINE_SECONDS
             if note and note != screen.now["note"]:
                 print(note, flush=True)
             screen.now = {**screen.now, "note": note}

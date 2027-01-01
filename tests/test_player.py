@@ -103,3 +103,46 @@ def test_damaged_answers_never_stop_the_player(world):
         with pytest.raises(Rejected):
             agent.sync()
     assert names(agent) == ["Good ad"]
+
+
+def test_status_reaches_the_owner(world):
+    agent = world.player()
+    agent.tell({"model": "Raspberry Pi 4 <b>", "temperature": 51, "note": "", "showing": world.ad})
+    page = world.browser("user1").get("/owner").text
+    assert "Online, playlist checked" in page and "Raspberry Pi 4 &lt;b&gt;, 51 °C" in page and "Showing now: Good ad" in page
+
+
+def test_a_refusal_raises_an_alarm_once(world):
+    agent = world.player()
+    for _ in range(3):
+        agent.tell({"note": "Refused: signature is not the platform's"})
+    assert world.value("SELECT COUNT(*) FROM audit WHERE action = 'player.refused'") == 1
+    assert "A screen refused something" in world.browser("dhamala").get("/admin").text
+
+
+def test_a_screen_cannot_show_another_boards_ad_to_its_owner(world):
+    world.player(world.other_board).tell({"showing": world.ad})
+    assert "Showing now" not in world.browser("user1").get("/owner").text
+
+
+@pytest.mark.parametrize("status", [b"[]", b'{"temperature": "hot"}', b'{"version": null}', b'{"temperature": 1e999}'])
+def test_damaged_status_is_refused(world, status):
+    with pytest.raises(Rejected, match="400"):
+        world.player().request("POST", "/device/status", status)
+
+
+def test_the_network_door_is_for_players_only(world):
+    import run
+    from werkzeug.test import Client
+    door = Client(run.players_only(world.app))
+    for path in ("/", "/login", "/static/style.css", "/device", "//login", "/device/../login"):
+        assert door.get(path).status_code == 404, path
+    assert door.get("/device/manifest").status_code == 401
+
+
+def test_pairing_page_hears_when_a_screen_connects(world):
+    owner, url = world.browser("user1"), f"/boards/{world.board}/player.json"
+    assert owner.get(url).json["device"] is None
+    agent = world.player()
+    assert owner.get(url).json["device"] == agent.state["device"]
+    assert world.browser("user2").get(url).status_code == 404

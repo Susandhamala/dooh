@@ -5,7 +5,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from adsrent.controls import ALL  # noqa: E402
+from controls import ALL  # noqa: E402
 from lab.world import World  # noqa: E402
 
 

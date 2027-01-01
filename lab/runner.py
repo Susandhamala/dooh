@@ -1,6 +1,6 @@
 """Run every attack without its control and with all controls."""
 
-from adsrent.controls import ALL, CONTROLS
+from controls import ALL, CONTROLS
 
 from .attacks import ATTACKS
 from .world import World
