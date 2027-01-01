@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}API guide{% endblock %}
+{% macro code(text) %}<div class="copy"><pre>{{ text }}</pre><button type="button" class="small">Copy</button></div>{% endmacro %}
+{% block body %}
+{% set base = address ~ '/api/v1' %}
+<div class="heading"><h1>API guide</h1><div class="actions"><a class="button" href="{{ url_for('web.developer') }}">{{ 'Your keys' if g.user else 'Sign in for a key' }}</a><a class="button quiet" href="{{ url_for('api.openapi') }}">OpenAPI file</a></div></div>
+<p class="lead">Everything here follows the same rules as the portal: the board's owner approves every ad, and a screen shows only what was approved.</p>
+<div class="guide">
+<nav class="contents" aria-label="On this page"><a href="#first">First request</a><a href="#book">Book an ad</a><a href="#python">Python</a><a href="#rules">Rules</a><a href="#errors">Errors</a><a href="#all">All requests</a></nav>
+<div>
+<section id="first"><h2>First request</h2>
+<p>Make a key on the Developer page with the scope <code>boards:read</code>. Put it in your terminal, then ask for the boards.</p>
+{{ code('export ARC_KEY="arc_your_key"\ncurl -H "Authorization: Bearer $ARC_KEY" "' ~ base ~ '/boards?kind=digital"') }}</section>
+<section id="book"><h2>Book an ad</h2>
+<p>This needs the scopes <code>boards:read</code> and <code>bookings:write</code>. Check the days, upload the picture, then book with the two ids.</p>
+<ol class="steps">
+<li>See free days and the price.{{ code('curl -H "Authorization: Bearer $ARC_KEY" \\\n  "' ~ base ~ '/boards/BOARD_ID/availability?first_day=' ~ today ~ '&last_day=' ~ today ~ '"') }}</li>
+<li>Upload the picture. The answer has its id.{{ code('curl -H "Authorization: Bearer $ARC_KEY" -H "Content-Type: image/jpeg" \\\n  --data-binary @ad.jpg ' ~ base ~ '/uploads') }}</li>
+<li>Book. Use a new Idempotency-Key for each booking, and the same one when you try that booking again.{{ code('curl -H "Authorization: Bearer $ARC_KEY" -H "Content-Type: application/json" \\\n  -H "Idempotency-Key: $(uuidgen)" ' ~ base ~ '/bookings \\\n  -d \'{"board": "BOARD_ID", "upload": "UPLOAD_ID", "brand": "Himal Tea",\n       "category": "Food and drink", "first_day": "' ~ today ~ '", "last_day": "' ~ today ~ '"}\'') }}</li>
+</ol></section>
+<section id="python"><h2>Python</h2>
+<p>The project has a small client, <code>examples/client.py</code>, that needs nothing but Python. It repeats a request that got no answer without booking twice.</p>
+{{ code('from client import AdsRentCyber\n\napi = AdsRentCyber("' ~ address ~ '", "arc_your_key")\nboard = api.boards(kind="digital")[0]\nbooking = api.book(board["id"], "ad.jpg", brand="Himal Tea", category="Food and drink",\n                   first_day="' ~ today ~ '", last_day="' ~ today ~ '")\nprint(booking["number"], booking["status"])') }}
+<p>Or from a terminal:</p>{{ code('ARC_KEY="arc_your_key" python3 examples/client.py --server ' ~ address ~ ' boards') }}</section>
+<section id="rules"><h2>Rules</h2>
+<ul class="rules">
+<li><b>{{ limit }} requests a minute for each key.</b> Every answer says how many are left in <code>RateLimit-Remaining</code>. After a 429, wait the seconds in <code>Retry-After</code>.</li>
+<li><b>Only the fields listed here.</b> Anything else, such as a price or a status, is refused and nothing is saved.</li>
+<li><b>Lists come in pages.</b> Use <code>page</code> and <code>per_page</code>; <code>page.total</code> is the full count.</li>
+<li><b>Days are in Nepal time</b>, written like {{ today }}. Money is whole rupees (NPR).</li>
+<li><b>Call it from a server or your own computer, not from a web page.</b> A key inside a web page can be read by every visitor.</li>
+</ul></section>
+<section id="errors"><h2>Errors</h2>
+<p>Every error looks the same. Let your program read <code>code</code>, and show <code>message</code> to a person.</p>
+{{ code('{"error": {"code": "missing_scope", "message": "This key doesn\'t have the scope bookings:write."}}') }}</section>
+<section id="all"><h2>All requests</h2>
+{% for path, methods in api.paths.items() %}{% for method, call in methods.items() %}
+<details class="call"><summary><code><b class="{{ method }}">{{ method|upper }}</b> {{ path }}</code><span>{{ call.summary }}</span></summary>
+{% if call.description %}<p>{{ call.description }}</p>{% endif %}
+<p>Scope: {% for need in call.security %}<code>{{ need.key[0] }}</code>{{ ' or ' if not loop.last }}{% endfor %}</p>
+{% set sent = ((call.requestBody or {}).content or {}).get('application/json') %}
+{% set sent = sent and sent.schema %}{% if sent and sent['$ref'] %}{% set sent = api.components.schemas[sent['$ref'].split('/')[-1]] %}{% endif %}
+{% if call.parameters or sent %}<dl>
+{% for field in call.parameters or [] %}<dt><code>{{ field.name }}</code></dt><dd>{{ field.description }}{{ ' (needed)' if field.required }}</dd>{% endfor %}
+{% if sent %}{% for name, field in sent.properties.items() %}<dt><code>{{ name }}</code></dt><dd>{{ field.description or (field.enum|join(', ') if field.enum else {'uuid': 'An id', 'date': 'A day'}.get(field.format, 'Text, up to %s letters'|format(field.maxLength))) }}{{ ' (needed)' if name in sent.required }}</dd>{% endfor %}{% endif %}
+</dl>{% endif %}
+<p>Answers: {% for status, answer in call.responses.items() %}<span class="answer"><b>{{ status }}</b> {{ answer.description }}</span>{% endfor %}</p>
+</details>
+{% endfor %}{% endfor %}</section>
+</div></div>
+{% endblock %}

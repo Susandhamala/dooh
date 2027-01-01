@@ -10,7 +10,7 @@ from flask import Blueprint, abort, g, jsonify, request, send_file
 
 from . import media, services
 from .db import db, one
-from .security import locked, on, record_failure
+from .security import json_object, locked, on, record_failure
 
 CLOCK_SECONDS = 120
 
@@ -60,7 +60,7 @@ def enrol():
     bucket = f"enrol:{request.remote_addr}"
     if locked(bucket):
         abort(429, "Too many wrong codes. Wait 5 minutes.")
-    body = request.get_json(silent=True)
+    body = json_object()
     if not isinstance(body, dict):
         abort(400, "Send a code, a public key and a signature.")
     code, key = str(body.get("code", "")), str(body.get("public_key", ""))
@@ -88,7 +88,7 @@ def picture(digest: str):
 
 @bp.post("/status")
 def status():
-    body = request.get_json(silent=True)
+    body = json_object()
     if not isinstance(body, dict):
         abort(400, "Send the player's status.")
     try:
@@ -100,7 +100,7 @@ def status():
 
 @bp.post("/plays")
 def plays():
-    body = request.get_json(silent=True)
+    body = json_object()
     batch = body.get("plays") if isinstance(body, dict) else None
     if not isinstance(batch, list) or len(batch) > 500:
         abort(400, "Send up to 500 plays.")

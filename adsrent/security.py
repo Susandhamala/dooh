@@ -76,11 +76,22 @@ def csrf_token() -> str:
 
 
 def check_csrf() -> None:
-    if request.method != "POST" or request.blueprint == "device" or not on("csrf"):
+    if request.method != "POST" or request.endpoint is None or request.blueprint in ("device", "api") or not on("csrf"):
         return
     expected = session.get("csrf", "")
     if not expected or not hmac.compare_digest(expected.encode(), request.form.get("csrf", "").encode()):
         abort(400, "This form has expired. Go back, reload the page and try again.")
+
+
+# --- JSON requests ----------------------------------------------------------------------------
+
+def json_object() -> dict | None:
+    """The JSON object sent, or None for anything else, including one nested deep enough to upset the parser."""
+    try:
+        sent = request.get_json(silent=True)
+    except RecursionError:
+        return None
+    return sent if isinstance(sent, dict) else None
 
 
 # --- rate limit -------------------------------------------------------------------------------
@@ -106,6 +117,8 @@ def _entry_hash(prev: str, entry: list) -> str:
 
 
 def audit(actor: str, action: str, target: str = "", detail: str = "") -> None:
+    if g.get("api_key"):  # so the log tells a person's own click from a program using their key
+        detail = f"{detail} (API key {g.api_key['hint']})".strip()
     with tx() as connection:
         last = connection.execute("SELECT hash FROM audit ORDER BY id DESC LIMIT 1").fetchone()
         prev = last["hash"] if last else "0" * 64

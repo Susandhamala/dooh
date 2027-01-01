@@ -10,7 +10,7 @@ from flask import (Blueprint, Response, abort, current_app, flash, g, jsonify, r
                    url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import media, services
+from . import api, keys, media, services
 from controls import CONTROLS
 from .db import one, rows, tx
 from .security import audit, broken_audit_entry, locked, login_required, record_failure, superadmin_required
@@ -50,21 +50,11 @@ def pins(boards) -> list[dict]:
 @bp.get("/")
 def home():
     asked = {key: request.args.get(key, "").strip() for key in ("place", "kind", "first_day", "last_day")}
-    sql, args = "SELECT * FROM boards WHERE active = 1", []
-    if asked["place"]:
-        sql += " AND (instr(lower(place), lower(?)) OR instr(lower(title), lower(?)))"
-        args += [asked["place"]] * 2
-    if asked["kind"] in services.SLOTS:
-        sql += " AND kind = ?"
-        args.append(asked["kind"])
-    boards = rows(sql + " ORDER BY id", *args)
-    if asked["first_day"] or asked["last_day"]:
-        try:
-            days = services.checked_days(asked["first_day"] or asked["last_day"],
-                                         asked["last_day"] or asked["first_day"])
-            boards = [board for board in boards if services.is_free(board, *days)]
-        except services.Refused as error:
-            flash(str(error), "bad")
+    try:
+        boards = services.find_boards(**asked)
+    except services.Refused as error:
+        flash(str(error), "bad")
+        boards = services.find_boards(asked["place"], asked["kind"])
     on_air = {row["board_id"]: row for row in rows(
         "SELECT board_id, uid, brand FROM ads WHERE status = 'approved' AND first_day <= ? AND last_day >= ?"
         " ORDER BY id DESC", services.today().isoformat(), services.today().isoformat())}
@@ -216,6 +206,33 @@ def board_active(uid: str):
 def revoke(uid: str):
     attempt(lambda: services.revoke(g.user, uid), "Player revoked. It can't fetch or report anything now.")
     return redirect(url_for("web.admin" if g.user["role"] == "superadmin" else "web.owner"))
+
+
+# --- developer --------------------------------------------------------------------------------
+
+@bp.route("/developer", methods=["GET", "POST"])
+@login_required
+def developer():
+    made = []
+    if request.method == "POST":
+        attempt(lambda: made.append(keys.create(g.user, request.form.get("name"), request.form.getlist("scopes"),
+                                                request.form.get("days"))), "")
+    return render_template("developer.html", keys=keys.of(g.user), scopes=keys.SCOPES, lifetimes=keys.LIFETIMES,
+                           limit=keys.PER_MINUTE, most=keys.MAX_KEYS, new=made[0] if made else None,
+                           form={} if made else request.form, asked=[] if made else request.form.getlist("scopes"))
+
+
+@bp.post("/developer/<uid>/revoke")
+@login_required
+def key_revoke(uid: str):
+    attempt(lambda: keys.revoke(g.user, uid), "Key revoked. Programs that use it are refused from now on.")
+    return redirect(url_for("web.developer"))
+
+
+@bp.get("/developer/docs")
+def api_docs():
+    return render_template("api_docs.html", api=api.description(), address=request.host_url.rstrip("/"),
+                           limit=keys.PER_MINUTE, today=services.today())
 
 
 # --- superadmin -------------------------------------------------------------------------------

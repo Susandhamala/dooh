@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "parts.html" import csrf %}
+{% block title %}Developer{% endblock %}
+{% block body %}
+<div class="heading"><h1>Developer</h1><a class="button quiet" href="{{ url_for('web.api_docs') }}">Read the API guide</a></div>
+<p class="lead">Let your own program find boards, book ads and read reports for you. Each program gets its own key, and you can switch a key off at any time.</p>
+{% if new %}
+<section class="panel new-key">
+  <h2>Copy your new key now</h2>
+  <p>This is the only time it is shown. We keep only a fingerprint of it, so nobody can look it up later.</p>
+  <div class="copy"><pre>{{ new }}</pre><button type="button" class="small">Copy</button></div>
+  <p class="hint">Whoever has the key can do what it allows. Keep it out of web pages, chats and Git.</p>
+</section>
+{% endif %}
+{% if keys %}
+<h2>Your keys</h2>
+<ul class="plain keys">
+  {% for key in keys %}
+  <li class="{{ key.state }}">
+    <div><b>{{ key.name }}</b> <span class="status {{ {'working': 'approved', 'revoked': 'removed'}.get(key.state, '') }}">{{ key.state|capitalize }}</span>
+      <small><code>{{ key.hint }}…</code> {{ key.scopes|join(', ') }}</small></div>
+    <small>Last used: {{ key.last_used|when }}<br>{% if key.revoked_at %}Revoked: {{ key.revoked_at|when }}{% else %}{{ 'Expired' if key.state == 'expired' else 'Works until' }}: {{ key.expires_at|when }}{% endif %}</small>
+    {% if key.state == 'working' %}<form method="post" action="{{ url_for('web.key_revoke', uid=key.uid) }}" data-ask="Revoke {{ key.name }}? Programs that use it stop working at once, and it can't be turned on again.">{{ csrf() }}<button class="small danger">Revoke</button></form>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% elif g.user.role != 'superadmin' %}<div class="empty"><h2>No keys yet</h2><p>Make one below, then follow the guide to send your first request.</p></div>{% endif %}
+{% if g.user.role == 'superadmin' %}
+<div class="empty"><h2>No keys for the superadmin</h2><p>The superadmin works in the portal only, so a leaked key can never run the platform. Sign in as a user to make a key.</p></div>
+{% else %}
+<section class="panel" id="add">
+  <h2>Make a key</h2>
+  <form method="post" class="stack">
+    {{ csrf() }}
+    <div class="pair">
+      <label>What is it for?<input name="name" required maxlength="40" value="{{ form.name }}" placeholder="Shop website"></label>
+      <label>Works for<select name="days">{% for days in lifetimes %}<option value="{{ days }}" {{ 'selected' if (form.days or '30') == days|string }}>{{ days }} days</option>{% endfor %}</select></label>
+    </div>
+    <fieldset><legend>What it may do</legend>
+      {% for scope, words in scopes.items() %}<label class="choice"><input type="checkbox" name="scopes" value="{{ scope }}" {{ 'checked' if scope in asked }}><span>{{ words }} <small><code>{{ scope }}</code></small></span></label>{% endfor %}
+    </fieldset>
+    <p class="hint">Tick only what the program needs. You can have {{ most }} working keys, each with {{ limit }} requests a minute.</p>
+    <div><button>Make key</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

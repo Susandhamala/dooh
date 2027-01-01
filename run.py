@@ -62,7 +62,8 @@ def link_only(app, key: str):
         except CookieError:
             cookie = None
         known = cookie is not None and hmac.compare_digest(cookie.value.encode(), key.encode())
-        if known or path.startswith("/device/"):
+        # Screens sign their requests and programs carry an API key, so those two need no link.
+        if known or path.startswith(("/device/", "/api/v1/")):
             return app(environ, start_response)
         start_response("403 Forbidden", [("Content-Type", "text/plain; charset=utf-8")])
         return ["Open the secret link that ./start.sh lan printed.\n".encode()]
@@ -89,7 +90,8 @@ def open_portal(app, address: str) -> None:
     key = secret_file(DATA / "link.key").hex()[:16]
     listen(link_only(app, key), address, PORTAL_PORT)
     print(f"\nOn your other computers open:  http://{address}:{PORTAL_PORT}/open/{key}\n"
-          "Keep this link to yourself: whoever has it can use the demo accounts.\n")
+          "Keep this link to yourself: whoever has it can use the demo accounts.\n"
+          f"Programs with an API key use:  http://{address}:{PORTAL_PORT}/api/v1\n")
 
 
 def open_door(app, address: str) -> None:

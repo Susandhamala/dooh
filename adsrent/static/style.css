@@ -171,3 +171,15 @@ main > .notice { position: relative; } .empty { padding: 1.75rem; border: 2px da
 }
 @media (max-width: 560px) { .screen-card { grid-template-columns: minmax(0, 1fr); } .amount { text-align: left; } .thumb { width: 6.5rem; height: 4rem; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* developer page and API guide */
+input[type=checkbox] { width: 1.15rem; min-height: 0; height: 1.15rem; flex: none; accent-color: var(--indigo); }
+.new-key { border-left: 6px solid var(--marigold); margin-bottom: 2rem; } .new-key pre { font-size: 1rem; }
+.keys .revoked, .keys .expired { background: #f6f7fb; color: var(--soft); } .plain.keys { overflow: hidden; }
+.guide { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 2.5rem; align-items: start; } .guide section > h2:first-child { margin-top: 0; } .guide section + section { margin-top: 3rem; } .guide section { scroll-margin-top: 1rem; } .guide p { max-width: 70ch; }
+.contents { position: sticky; top: 1rem; flex-direction: column; } .contents a { border: 0; text-decoration: underline; color: var(--indigo); padding: .35rem 0; }
+.rules { margin: 0; padding-left: 1.2rem; display: grid; gap: .7rem; max-width: 72ch; }
+.call { background: #fff; border-radius: 8px; margin: .6rem 0; padding: 0 1.1rem; } .call summary { padding: .8rem 0; display: flex; flex-wrap: wrap; gap: .2rem 1rem; align-items: baseline; justify-content: space-between; } .call summary span { font-weight: 400; color: var(--soft); }
+.call summary code { font-size: 1rem; } .call b.get { color: var(--good); } .call b.post { color: var(--brick); } .call > :last-child:not(summary) { padding-bottom: 1rem; } .call dl { display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr); gap: .3rem 1.25rem; margin: .8rem 0; } .call dt { overflow-wrap: anywhere; }
+.answer { display: inline-block; margin-right: 1.1rem; }
+@media (max-width: 900px) { .guide { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; } .contents { position: static; flex-flow: row wrap; gap: 0 1.1rem; } }

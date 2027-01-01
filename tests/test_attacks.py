@@ -7,12 +7,12 @@ from lab.attacks import ATTACKS
 from lab.world import World
 
 
-def test_every_control_has_one_attack():
-    assert sorted(attack[0] for attack in ATTACKS) == sorted(CONTROLS)
+def test_every_control_has_an_attack():
+    assert {attack[0] for attack in ATTACKS} == set(CONTROLS)
 
 
-@pytest.mark.parametrize("control,name,stride,launch", ATTACKS, ids=[attack[0] for attack in ATTACKS])
-def test_attack(control, name, stride, launch):
+@pytest.mark.parametrize("control,name,stride,owasp,launch", ATTACKS, ids=[attack[1] for attack in ATTACKS])
+def test_attack(control, name, stride, owasp, launch):
     with World(ALL - {control}) as weak:
         worked, seen = launch(weak)
         assert worked, seen

@@ -1,6 +1,8 @@
 operation,runs,median_ms,p95_ms
-Sign a playlist,1000,0.0304,0.0317
-Player checks a playlist,1000,0.1025,0.1048
-Player hashes a 200 KB picture,1000,0.1154,0.1169
-Portal checks a player's request signature,1000,0.0965,0.0983
-Write one audit entry (with disk),1000,9.7459,12.1355
+Sign a playlist,1000,0.0304,0.0325
+Player checks a playlist,1000,0.1055,0.1214
+Player hashes a 200 KB picture,1000,0.1155,0.1276
+Portal checks a player's request signature,1000,0.0982,0.0999
+Look up an API key,1000,0.0095,0.0097
+Count a request against its limit (with disk),1000,9.7617,11.1196
+Write one audit entry (with disk),1000,1.896,11.1073

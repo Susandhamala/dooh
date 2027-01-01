@@ -22,6 +22,8 @@ MANIFEST_SECONDS = 6 * 3600
 AD_SECONDS = 8
 CODE_SECONDS = 600
 OFFLINE_SECONDS = 60
+UPLOAD_SECONDS = 24 * 3600
+MAX_UPLOADS = 20
 
 
 class Refused(ValueError):
@@ -57,6 +59,22 @@ def number(value: str | None, label: str, least: int, most: int) -> int:
 
 
 # --- boards -----------------------------------------------------------------------------------
+
+def find_boards(place: str = "", kind: str = "", first_day: str = "", last_day: str = "") -> list:
+    """Boards people can book, narrowed by place, kind and free days."""
+    sql, args = "SELECT * FROM boards WHERE active = 1", []
+    if place:
+        sql += " AND (instr(lower(place), lower(?)) OR instr(lower(title), lower(?)))"
+        args += [place] * 2
+    if kind in SLOTS:
+        sql += " AND kind = ?"
+        args.append(kind)
+    boards = rows(sql + " ORDER BY id", *args)
+    if first_day or last_day:
+        days = checked_days(first_day or last_day, last_day or first_day)
+        boards = [board for board in boards if is_free(board, *days)]
+    return boards
+
 
 def add_board(owner, form) -> str:
     kind = form.get("kind")
@@ -134,6 +152,30 @@ def shape(board) -> str:
     """Which frame a board is drawn in: upright, wide or like a TV."""
     ratio = board["width"] / board["height"]
     return "tall" if ratio < 1 else "wide" if ratio > 2 else "screen"
+
+
+# --- pictures sent before a booking (API) -----------------------------------------------------
+
+def add_upload(user, picture: bytes) -> dict:
+    now, uid = int(time.time()), str(uuid.uuid4())
+    with tx() as connection:
+        for old in rows("SELECT uid FROM uploads WHERE created_at < ?", now - UPLOAD_SECONDS):
+            connection.execute("DELETE FROM uploads WHERE uid = ?", (old["uid"],))
+            media.upload_path(old["uid"]).unlink(missing_ok=True)
+        if one("SELECT COUNT(*) AS n FROM uploads WHERE user_id = ?", user["id"])["n"] >= MAX_UPLOADS:
+            raise Refused(f"You can keep {MAX_UPLOADS} uploaded pictures. Each one goes away after 24 hours.")
+        width, height = media.keep_upload(picture, uid)
+        connection.execute("INSERT INTO uploads VALUES (?,?,?,?,?)", (uid, user["id"], width, height, now))
+        audit(user["username"], "picture.uploaded", uid)
+    return {"id": uid, "width": width, "height": height, "expires_at": now + UPLOAD_SECONDS}
+
+
+def upload_bytes(user, uid: str) -> bytes:
+    found = one("SELECT uid FROM uploads WHERE uid = ? AND user_id = ? AND created_at >= ?",
+                uid, user["id"], int(time.time()) - UPLOAD_SECONDS)
+    if not found:
+        raise Refused("That uploaded picture doesn't exist, or is older than 24 hours. Upload it again.")
+    return media.upload_path(found["uid"]).read_bytes()
 
 
 # --- ads --------------------------------------------------------------------------------------
@@ -249,6 +291,12 @@ def cancel(user, uid: str) -> None:
             raise Refused("This ad is already closed.")
         connection.execute("UPDATE ads SET status = 'cancelled' WHERE id = ?", (ad["id"],))
         audit(user["username"], "ad.cancelled", uid)
+
+
+def plays_by_day(ad) -> list[dict]:
+    return [dict(row) for row in rows(
+        "SELECT date(played_at + 20700, 'unixepoch') AS date, COUNT(*) AS plays FROM plays WHERE ad_id = ?"  # Nepal time
+        " GROUP BY 1 ORDER BY 1", ad["id"])]
 
 
 # --- players ----------------------------------------------------------------------------------

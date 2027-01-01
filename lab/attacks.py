@@ -1,4 +1,4 @@
-"""Fourteen attacks. Each returns (did it work, what was seen).
+"""The attacks. Each returns (did it work, what was seen).
 
 An attack only does what its attacker could do: change traffic, use a stolen or invented identity, or edit
 a file it has reached. It judges itself by the effect (what a screen shows, what the database holds).
@@ -12,7 +12,7 @@ import uuid
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from adsrent import media, seed, services
+from adsrent import keys, media, seed, services
 from adsrent.db import db
 from adsrent.security import broken_audit_entry
 from player.agent import Rejected
@@ -197,20 +197,85 @@ def edited_log(world: World):
     return broken is None, "nobody noticed" if broken is None else f"check points at entry {broken}"
 
 
-# control, attack, STRIDE class, function
+def api_other_booking(world: World):
+    with world.app.app_context():
+        secret = world.book("susan", world.board, "Secret launch")
+    answer = world.api(world.key("user2"), "GET", f"/bookings/{secret}")
+    leaked = b"Secret launch" in answer.data
+    return leaked, f"server answered {answer.status_code}, booking {'shown' if leaked else 'hidden'}"
+
+
+def api_keys_from_database(world: World):
+    world.key("susan")
+    stolen = world.value("SELECT secret FROM api_keys")
+    status = world.api(stolen, "GET", "/bookings").status_code
+    return status == 200, f"server answered {status} to the value copied from the database"
+
+
+def api_revoked_key(world: World):
+    key = world.key("susan")
+    with world.app.app_context():
+        keys.revoke(seed.person("susan"), db().execute("SELECT uid FROM api_keys").fetchone()[0])
+    status = world.api(key, "GET", "/bookings").status_code
+    return status == 200, f"server answered {status} to the revoked key"
+
+
+def api_outside_scope(world: World):
+    world.api(world.key("susan", "boards:read"), "POST", f"/bookings/{world.ad}/cancel")
+    status = world.value("SELECT status FROM ads WHERE uid = ?", world.ad)
+    return status == "cancelled", f"with a key that may only read boards, the victim's ad is {status}"
+
+
+def api_flood(world: World):
+    key, tried = world.key("susan"), 130  # more than two full minutes' worth, so a new minute halfway changes nothing
+    answered = sum(world.api(key, "GET", "/boards").status_code == 200 for _ in range(tried))
+    return answered == tried, f"{answered} of {tried} requests in a row were served"
+
+
+def api_repeated_booking(world: World):
+    key = world.key("susan")
+    request = {"json": world.booking(key), "headers": {"Idempotency-Key": "captured-request"}}
+    for _ in range(4):
+        world.api(key, "POST", "/bookings", **request)
+    made = world.value("SELECT COUNT(*) FROM ads WHERE brand = 'Api ad'")
+    return made > 1, f"1 booking request sent 4 times, booked {made}"
+
+
+def api_extra_fields(world: World):
+    key = world.key("susan")
+    answer = world.api(key, "POST", "/bookings", json=world.booking(key, status="approved", total="1"),
+                       headers={"Idempotency-Key": "extra-fields"})
+    with world.app.app_context():
+        ad = db().execute("SELECT status, total FROM ads WHERE brand = 'Api ad'").fetchone()
+    return bool(ad and (ad["status"] == "approved" or ad["total"] == 1)), (
+        f"booked as {ad['status']} for NPR {ad['total']}" if ad else f"server answered {answer.status_code}, nothing booked")
+
+
+# control, attack, STRIDE class, OWASP API Security Top 10 (2023) risk for attacks on the API, function
 ATTACKS = [
-    ("signature", "Forge a playlist", "Tampering", forged_playlist),
-    ("version", "Replay an old playlist", "Tampering", old_playlist),
-    ("expiry", "Block updates to keep a removed ad on", "Denial of service", frozen_playlist),
-    ("screen_binding", "Send one board's playlist to another", "Spoofing", other_boards_playlist),
-    ("file_hash", "Swap the picture on its way", "Tampering", swapped_picture),
-    ("device_auth", "Invent plays without a player key", "Spoofing", invented_plays),
-    ("device_revocation", "Use a stolen player after it was revoked", "Spoofing", stolen_player),
-    ("play_replay", "Send a real play report again", "Tampering", replayed_plays),
-    ("object_access", "Open another user's unpublished ad", "Information disclosure", other_peoples_ad),
-    ("approval_right", "Approve your own ad", "Elevation of privilege", self_approval),
-    ("reencode", "Hide a script inside a picture", "Tampering", hidden_payload),
-    ("csrf", "Cancel an ad from another website", "Spoofing", cross_site_form),
-    ("login_limit", "Guess a password", "Spoofing", password_guessing),
-    ("audit_chain", "Rewrite who approved an ad", "Repudiation", edited_log),
+    ("signature", "Forge a playlist", "Tampering", "", forged_playlist),
+    ("version", "Replay an old playlist", "Tampering", "", old_playlist),
+    ("expiry", "Block updates to keep a removed ad on", "Denial of service", "", frozen_playlist),
+    ("screen_binding", "Send one board's playlist to another", "Spoofing", "", other_boards_playlist),
+    ("file_hash", "Swap the picture on its way", "Tampering", "", swapped_picture),
+    ("device_auth", "Invent plays without a player key", "Spoofing", "", invented_plays),
+    ("device_revocation", "Use a stolen player after it was revoked", "Spoofing", "", stolen_player),
+    ("play_replay", "Send a real play report again", "Tampering", "", replayed_plays),
+    ("object_access", "Open another user's unpublished ad", "Information disclosure", "", other_peoples_ad),
+    ("approval_right", "Approve your own ad", "Elevation of privilege", "", self_approval),
+    ("reencode", "Hide a script inside a picture", "Tampering", "", hidden_payload),
+    ("csrf", "Cancel an ad from another website", "Spoofing", "", cross_site_form),
+    ("login_limit", "Guess a password", "Spoofing", "", password_guessing),
+    ("audit_chain", "Rewrite who approved an ad", "Repudiation", "", edited_log),
+    ("object_access", "Read another user's booking through the API", "Information disclosure",
+     "API1 Broken object level authorization", api_other_booking),
+    ("api_key_hash", "Use API keys copied from the database", "Spoofing", "API2 Broken authentication", api_keys_from_database),
+    ("api_key_end", "Use a stolen API key after it was revoked", "Spoofing", "API2 Broken authentication", api_revoked_key),
+    ("api_fields", "Set your own price and approval", "Elevation of privilege",
+     "API3 Broken object property level authorization", api_extra_fields),
+    ("api_rate_limit", "Flood the API with one key", "Denial of service", "API4 Unrestricted resource consumption", api_flood),
+    ("api_scope", "Cancel an ad with a read-only key", "Elevation of privilege", "API5 Broken function level authorization",
+     api_outside_scope),
+    ("api_idempotency", "Send a booking request again and again", "Tampering",
+     "API6 Unrestricted access to sensitive business flows", api_repeated_booking),
 ]

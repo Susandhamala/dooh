@@ -19,6 +19,12 @@ CONTROLS = {
     "csrf": "Every form carries a secret token",
     "login_limit": "5 wrong passwords lock sign-in for 5 minutes",
     "audit_chain": "Every log entry is chained to the one before with a keyed hash",
+    "api_key_hash": "Only the SHA-256 of an API key is stored",
+    "api_key_end": "A revoked or expired API key is refused at once",
+    "api_scope": "An API key does only what its scopes allow",
+    "api_rate_limit": "Each API key gets 60 requests a minute",
+    "api_idempotency": "A booking request with the same Idempotency-Key books once",
+    "api_fields": "The API refuses fields it did not ask for",
 }
 
 ALL = frozenset(CONTROLS)

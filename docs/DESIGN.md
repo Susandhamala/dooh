@@ -30,10 +30,12 @@ seconds on a laptop, so an examiner can repeat every experiment. It is not built
 |---|---|---|
 | On the network | Read, change, block and replay all traffic between player and portal | Read keys on either machine |
 | Ordinary user | Use their own account, send any request or file | Use another person's account |
+| Program with an API key | Send any request with its own key, as often as it likes | Use a key it has not stolen |
 | Player thief | Use a player's key until it is revoked | Read the platform's signing key |
 | Database intruder | Change rows in the database | Read the key files beside it |
 
-Out of scope: someone with root on the portal, someone who physically replaces the screen, and flooding attacks.
+Out of scope: someone with root on the portal, someone who physically replaces the screen, and flooding the network itself (the API limits what one
+key can ask, not traffic from many machines).
 
 ## Controls
 
@@ -53,6 +55,17 @@ Out of scope: someone with root on the portal, someone who physically replaces t
 | Form token | Random per session, on every form | `security.check_csrf` |
 | Sign-in limit | 5 failures per name and address in 5 minutes | `security.locked` |
 | Audit chain | HMAC-SHA-256 over each entry and the hash before it | `security.audit` |
+| API key hash | The key is 256 random bits, shown once; the database keeps its SHA-256 | `keys.create`, `keys.find` |
+| API key end | Revocation, expiry and the account's state are checked on every request | `keys.find` |
+| API scopes | Four scopes; each address needs one | `api.need` |
+| API rate limit | 60 requests in each clock minute per key, 5 working keys per person | `keys.count` |
+| Idempotency | The first answer is saved in the same transaction as the booking and given again for 24 hours | `api.book` |
+| API fields | A list of allowed fields; anything else is refused and nothing is saved | `api.body` |
+
+**The API.** `/api/v1` calls the same functions as the pages (`services.py`), so a booking rule or a permission can't be
+different there. A browser's sign-in never counts in the API, so it needs no form token. The superadmin can't make keys: a
+leaked key can never run the whole platform. Everything a key changes is in the audit log with the first letters of that key.
+`adsrent/openapi.json` describes it, and the guide at `/developer/docs` is drawn from that file.
 
 **Pairing.** The owner gets a one-time code that lasts 10 minutes. Its second half is a 128-bit fingerprint of the
 platform's signing key, so the player knows which platform to trust before it has talked to it.
@@ -75,6 +88,12 @@ kind of place, not the real board; sources and licences are on the credits page.
 board's corners in the browser, and nothing is uploaded until the request is sent.
 
 ## Known limits
+
+- **An API key that was stolen works until someone notices.** It is a bearer key: whoever holds it is the user, within its
+  scopes. Scopes, expiry and the last-used time limit the harm. Binding a key to one machine would need signed requests, as
+  the players use.
+- **API keys travel in plain HTTP on the home network** with `./start.sh lan`. Real use needs TLS.
+- **The rate limit counts clock minutes**, so 120 requests can pass in a few seconds around the change of a minute.
 
 - **A pairing code can be used by whoever sends it first.** Someone listening on the Wi-Fi during pairing could race the
   real screen. The real one then fails to pair, which the owner sees, and revoking shuts the other one out.

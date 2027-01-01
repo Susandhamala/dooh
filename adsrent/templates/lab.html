@@ -3,22 +3,23 @@
 {% block title %}Security lab{% endblock %}
 {% block body %}
 <div class="heading"><h1>Security lab</h1>
-  <form method="post" class="actions" id="lab-form">{{ csrf() }}<button>Run all {{ controls|length }} attacks</button>{% if run %}<a class="button quiet" href="{{ url_for('web.lab_csv') }}">Download CSV</a>{% endif %}</form></div>
+  <form method="post" class="actions" id="lab-form">{{ csrf() }}<button>Run all attacks</button>{% if run %}<a class="button quiet" href="{{ url_for('web.lab_csv') }}">Download CSV</a>{% endif %}</form></div>
 <p class="lead">Each attack runs twice on a throwaway copy of the system: once with its control left out, once with every control on. Your data is never touched.</p>
 {% if run %}
 <p class="score"><b>{{ results|selectattr('stopped')|list|length }} of {{ results|length }}</b> attacks worked without their control and were stopped with it. Run on {{ run.at|when }}.</p>
 {% for place, names in [
   ('On the way to the screen', ['signature', 'version', 'expiry', 'screen_binding', 'file_hash']),
   ('Pretending to be a screen', ['device_auth', 'device_revocation', 'play_replay']),
+  ('Programs using the API', ['api']),
   ('People and their uploads', ['object_access', 'approval_right', 'reencode', 'csrf', 'login_limit']),
   ('The record afterwards', ['audit_chain'])] %}
 <h2>{{ place }}</h2>
 <div class="duels">
-  {% for r in results if r.control in names %}
+  {% for r in results if ('api' if r.owasp else r.control) in names %}
   <article class="duel">
-    <h3>{{ r.attack }}</h3><p class="hint">{{ r.control_text }}</p>
-    <div class="{{ 'lost' if r.without else 'held' }}"><b>{{ 'Without it, the attack works' if r.without else 'Without it, the attack still fails' }}</b><span>{{ r.without_evidence|capitalize }}</span></div>
-    <div class="{{ 'lost' if r.with else 'held' }}"><b>{{ 'With it, the attack still works' if r.with else 'With it, stopped' }}</b><span>{{ r.with_evidence|capitalize }}</span></div>
+    <h3>{{ r.attack }}</h3><p class="hint">{{ r.control_text }}{% if r.owasp %}<small>OWASP {{ r.owasp }}</small>{% endif %}</p>
+    <div class="{{ 'lost' if r.without else 'held' }}"><b>{{ 'Without it, the attack works' if r.without else 'Without it, the attack still fails' }}</b><span>{{ r.without_evidence[:1]|upper }}{{ r.without_evidence[1:] }}</span></div>
+    <div class="{{ 'lost' if r.with else 'held' }}"><b>{{ 'With it, the attack still works' if r.with else 'With it, stopped' }}</b><span>{{ r.with_evidence[:1]|upper }}{{ r.with_evidence[1:] }}</span></div>
   </article>
   {% endfor %}
 </div>

@@ -3,11 +3,11 @@
 from datetime import date, datetime
 from pathlib import Path
 
-from flask import Flask, g, render_template
+from flask import Flask, g, render_template, request
 
 import controls as control_list
 
-from . import db, device_api, places, security, services, web
+from . import api, db, device_api, places, security, services, web
 
 
 def create_app(data: Path | str, controls: frozenset = control_list.ALL) -> Flask:
@@ -28,6 +28,7 @@ def create_app(data: Path | str, controls: frozenset = control_list.ALL) -> Flas
     app.teardown_appcontext(db.close)
     app.register_blueprint(web.bp)
     app.register_blueprint(device_api.bp)
+    app.register_blueprint(api.bp)
     app.jinja_env.globals.update(csrf_token=security.csrf_token, slots=services.SLOTS, can_decide=services.can_decide,
                                  ad_story=services.ad_story, shape=services.shape,
                                  setting_of=places.setting, settings=places.SETTINGS, booking_number=services.booking_number)
@@ -48,9 +49,13 @@ def create_app(data: Path | str, controls: frozenset = control_list.ALL) -> Flas
         return response
 
     def error_page(error):
+        if request.path.startswith("/api/"):
+            return api.problem(error.code, {404: "not_found", 405: "wrong_method", 413: "too_large"}.get(error.code, "failed"),
+                               {404: "Nothing here. Check the address.", 413: "Send a picture of up to 8 MB.",
+                                500: "Something broke on our side. Try again."}.get(error.code, error.description))
         return render_template("error.html", error=error), error.code
 
-    for code in (400, 404, 413, 429):
+    for code in (400, 404, 405, 413, 429, 500):
         app.register_error_handler(code, error_page)
 
     with app.app_context():

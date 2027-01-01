@@ -43,22 +43,36 @@ have used the secret link it prints. Use it only on a network you trust: the tra
 5. Start the portal, sign in as `dhamala`, open **Security lab** and run all attacks. Then look at **Control room**
    and **Audit log**.
 
+## API for other programs
+
+Sign in, open **Developer** and make a key. The guide is at http://127.0.0.1:5050/developer/docs, and the OpenAPI file at
+`/api/v1/openapi.json`.
+
+```bash
+export ARC_KEY="arc_..."
+python3 examples/client.py boards
+```
+
+With `./start.sh lan`, other computers on your network reach the API at `http://LAPTOP:5050/api/v1` with a key. They don't
+need the secret link.
+
 ## Tests and measurements
 
 ```bash
 .venv/bin/pytest -q            # all tests
-.venv/bin/python -m lab        # 14 attacks + timings, saved in docs/results/
+.venv/bin/python -m lab        # 21 attacks + timings, saved in docs/results/
 ```
 
 ## Where things are
 
 | Path | What |
 |---|---|
-| `adsrent/` | The portal: pages (`web.py`), rules (`services.py`), keys, login and audit (`security.py`), player API (`device_api.py`) |
+| `adsrent/` | The portal: pages (`web.py`), rules (`services.py`), keys, login and audit (`security.py`), player API (`device_api.py`), public API (`api.py`, `keys.py`, `openapi.json`) |
+| `examples/client.py` | Sample program that uses the public API |
 | `player/` | The screen player; `agent.py` holds every check it makes |
 | `pi/` | Installer that turns a Raspberry Pi into a screen |
 | `controls.py` | The list of security controls under study |
 | `lab/` | One attack per control, and the runner |
-| `tests/` | Portal, player and attack tests |
+| `tests/` | Portal, API, player and attack tests |
 | `docs/DESIGN.md` | Architecture, threat model, controls and known limits |
 | `docs/THESIS.md` | Thesis working draft: question, method, results, what is left to write |

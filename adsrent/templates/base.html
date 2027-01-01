@@ -20,7 +20,7 @@
       {% if g.user %}
         {{ link('web.ads', 'My ads') }}
         {{ link('web.owner', 'My boards') }}
-        {% if g.user.role == 'superadmin' %}
+        {% if g.user.role != 'superadmin' %}{{ link('web.developer', 'Developer') }}{% else %}
           {{ link('web.admin', 'Control room') }}
           {{ link('web.log', 'Audit log') }}
           {{ link('web.lab', 'Security lab') }}
@@ -38,6 +38,6 @@
     {% for kind, message in get_flashed_messages(with_categories=true) %}<p class="notice {{ kind }}" role="status">{{ message }}</p>{% endfor %}
     {% block body %}{% endblock %}
   </main>
-  <footer>An academic prototype. Accounts and brands are made up, and no money changes hands. <a href="{{ url_for('web.credits') }}">Photo and map credits</a></footer>
+  <footer>An academic prototype. Accounts and brands are made up, and no money changes hands. <a href="{{ url_for('web.credits') }}">Photo and map credits</a>. <a href="{{ url_for('web.api_docs') }}">API guide</a></footer>
 </body>
 </html>

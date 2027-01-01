@@ -1,0 +1,1715 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "AdsRentCyber API",
+  "version": "1.0.0",
+  "description": "Find boards, book ads, answer requests and read play reports from your own program."
+ },
+ "servers": [
+  {
+   "url": "/api/v1"
+  }
+ ],
+ "paths": {
+  "/boards": {
+   "get": {
+    "operationId": "listBoards",
+    "summary": "List boards",
+    "description": "Every board that can be booked. Give days to see only the boards that are free on all of them.",
+    "security": [
+     {
+      "key": [
+       "boards:read"
+      ]
+     }
+    ],
+    "parameters": [
+     {
+      "name": "place",
+      "in": "query",
+      "description": "Part of a place or board name",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "kind",
+      "in": "query",
+      "description": "digital or print",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "digital",
+        "print"
+       ]
+      }
+     },
+     {
+      "name": "first_day",
+      "in": "query",
+      "description": "First day, like 2027-01-15",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "last_day",
+      "in": "query",
+      "description": "Last day",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "description": "Which page, from 1",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "default": 1
+      }
+     },
+     {
+      "name": "per_page",
+      "in": "query",
+      "description": "How many on a page, up to 100",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 100,
+       "default": 20
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "data": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Board"
+           }
+          },
+          "page": {
+           "$ref": "#/components/schemas/Page"
+          }
+         },
+         "required": [
+          "data",
+          "page"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The key is missing, wrong, revoked or expired",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the scope",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "A rule said no; the message says which",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests this minute",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/boards/{id}": {
+   "get": {
+    "operationId": "getBoard",
+    "summary": "Get one board",
+    "description": "",
+    "security": [
+     {
+      "key": [
+       "boards:read"
+      ]
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The board's id",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Board"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The key is missing, wrong, revoked or expired",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the scope",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn't exist, or it isn't yours",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests this minute",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/boards/{id}/availability": {
+   "get": {
+    "operationId": "getAvailability",
+    "summary": "Check free days and the price",
+    "description": "How many places are left on each day, and what the whole period costs in NPR.",
+    "security": [
+     {
+      "key": [
+       "boards:read"
+      ]
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The board's id",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "first_day",
+      "in": "query",
+      "description": "First day, like 2027-01-15",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      },
+      "required": true
+     },
+     {
+      "name": "last_day",
+      "in": "query",
+      "description": "Last day",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      },
+      "required": true
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Availability"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The key is missing, wrong, revoked or expired",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the scope",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn't exist, or it isn't yours",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "A rule said no; the message says which",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests this minute",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/uploads": {
+   "post": {
+    "operationId": "uploadPicture",
+    "summary": "Upload an ad picture",
+    "description": "Send the picture itself as the body: JPEG, PNG or WebP, up to 8 MB. It is kept for 24 hours, and you can use it in several bookings. You can keep 20 at a time.",
+    "security": [
+     {
+      "key": [
+       "bookings:write"
+      ]
+     }
+    ],
+    "responses": {
+     "201": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Upload"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The key is missing, wrong, revoked or expired",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the scope",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "The picture is over 8 MB",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "A rule said no; the message says which",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests this minute",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "image/jpeg": {
+       "schema": {
+        "type": "string",
+        "format": "binary"
+       }
+      },
+      "image/png": {
+       "schema": {
+        "type": "string",
+        "format": "binary"
+       }
+      },
+      "image/webp": {
+       "schema": {
+        "type": "string",
+        "format": "binary"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bookings": {
+   "get": {
+    "operationId": "listBookings",
+    "summary": "List bookings",
+    "description": "Your own bookings (scope bookings:write), or with as=owner the requests for your boards (scope approvals:write). Newest first.",
+    "security": [
+     {
+      "key": [
+       "bookings:write"
+      ]
+     },
+     {
+      "key": [
+       "approvals:write"
+      ]
+     }
+    ],
+    "parameters": [
+     {
+      "name": "as",
+      "in": "query",
+      "description": "advertiser (default) or owner",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "advertiser",
+        "owner"
+       ]
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "description": "Only bookings in this state",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "pending",
+        "approved",
+        "rejected",
+        "cancelled",
+        "removed"
+       ]
+      }
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "description": "Which page, from 1",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "default": 1
+      }
+     },
+     {
+      "name": "per_page",
+      "in": "query",
+      "description": "How many on a page, up to 100",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 100,
+       "default": 20
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "data": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Booking"
+           }
+          },
+          "page": {
+           "$ref": "#/components/schemas/Page"
+          }
+         },
+         "required": [
+          "data",
+          "page"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The key is missing, wrong, revoked or expired",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the scope",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "A rule said no; the message says which",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests this minute",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "operationId": "createBooking",
+    "summary": "Book a board",
+    "description": "The board's owner then approves or rejects it. Send the same Idempotency-Key when you repeat a request that got no answer: it books once, and you get the first answer again. A key is remembered for 24 hours.",
+    "security": [
+     {
+      "key": [
+       "bookings:write"
+      ]
+     }
+    ],
+    "parameters": [
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": true,
+      "description": "8 to 100 letters, new for every booking",
+      "schema": {
+       "type": "string",
+       "minLength": 8,
+       "maxLength": 100
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Booking"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "The request can't be read",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The key is missing, wrong, revoked or expired",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the scope",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn't exist, or it isn't yours",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "The Idempotency-Key was used for a different booking",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "A rule said no; the message says which",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests this minute",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewBooking"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bookings/{id}": {
+   "get": {
+    "operationId": "getBooking",
+    "summary": "Get one booking",
+    "description": "Your own booking, or one for your board.",
+    "security": [
+     {
+      "key": [
+       "bookings:write"
+      ]
+     },
+     {
+      "key": [
+       "approvals:write"
+      ]
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The booking's id",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Booking"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The key is missing, wrong, revoked or expired",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the scope",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn't exist, or it isn't yours",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests this minute",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bookings/{id}/cancel": {
+   "post": {
+    "operationId": "cancelBooking",
+    "summary": "Cancel your booking",
+    "description": "Works while it is pending or approved. The ad leaves the screen within seconds.",
+    "security": [
+     {
+      "key": [
+       "bookings:write"
+      ]
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The booking's id",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Booking"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The key is missing, wrong, revoked or expired",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the scope",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn't exist, or it isn't yours",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "A rule said no; the message says which",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests this minute",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bookings/{id}/approve": {
+   "post": {
+    "operationId": "approveBooking",
+    "summary": "Approve a request for your board",
+    "description": "",
+    "security": [
+     {
+      "key": [
+       "approvals:write"
+      ]
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The booking's id",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Booking"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The key is missing, wrong, revoked or expired",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the scope",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn't exist, or it isn't yours",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "A rule said no; the message says which",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests this minute",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bookings/{id}/reject": {
+   "post": {
+    "operationId": "rejectBooking",
+    "summary": "Reject a request for your board",
+    "description": "The advertiser sees your reason.",
+    "security": [
+     {
+      "key": [
+       "approvals:write"
+      ]
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The booking's id",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Booking"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "The request can't be read",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The key is missing, wrong, revoked or expired",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the scope",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn't exist, or it isn't yours",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "A rule said no; the message says which",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests this minute",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "reason": {
+          "type": "string",
+          "maxLength": 200
+         }
+        },
+        "required": [
+         "reason"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/bookings/{id}/report": {
+   "get": {
+    "operationId": "getReport",
+    "summary": "Get a play report",
+    "description": "How often the ad played on each day so far, in Nepal time.",
+    "security": [
+     {
+      "key": [
+       "reports:read"
+      ]
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The booking's id",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Report"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The key is missing, wrong, revoked or expired",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the scope",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "It doesn't exist, or it isn't yours",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests this minute",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/screens": {
+   "get": {
+    "operationId": "listScreens",
+    "summary": "See your screens",
+    "description": "What each of your digital boards shows now, and when its player was last heard.",
+    "security": [
+     {
+      "key": [
+       "reports:read"
+      ]
+     }
+    ],
+    "parameters": [
+     {
+      "name": "page",
+      "in": "query",
+      "description": "Which page, from 1",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "default": 1
+      }
+     },
+     {
+      "name": "per_page",
+      "in": "query",
+      "description": "How many on a page, up to 100",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 100,
+       "default": 20
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "data": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Screen"
+           }
+          },
+          "page": {
+           "$ref": "#/components/schemas/Page"
+          }
+         },
+         "required": [
+          "data",
+          "page"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The key is missing, wrong, revoked or expired",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key lacks the scope",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "A rule said no; the message says which",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests this minute",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "key": {
+    "type": "http",
+    "scheme": "bearer",
+    "description": "A key from the Developer page"
+   }
+  },
+  "schemas": {
+   "Error": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "object",
+      "properties": {
+       "code": {
+        "type": "string",
+        "description": "For your program: it doesn't change"
+       },
+       "message": {
+        "type": "string",
+        "description": "For a person"
+       }
+      },
+      "required": [
+       "code",
+       "message"
+      ]
+     }
+    },
+    "required": [
+     "error"
+    ]
+   },
+   "Page": {
+    "type": "object",
+    "properties": {
+     "number": {
+      "type": "integer"
+     },
+     "size": {
+      "type": "integer"
+     },
+     "total": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "number",
+     "size",
+     "total"
+    ]
+   },
+   "Board": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "title": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "digital",
+       "print"
+      ]
+     },
+     "place": {
+      "type": "string"
+     },
+     "width": {
+      "type": "integer"
+     },
+     "height": {
+      "type": "integer"
+     },
+     "about": {
+      "type": "string"
+     },
+     "lat": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "lng": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "price_per_day": {
+      "type": "integer",
+      "description": "NPR"
+     },
+     "ads_per_day": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "kind",
+     "place",
+     "width",
+     "height",
+     "about",
+     "lat",
+     "lng",
+     "price_per_day",
+     "ads_per_day"
+    ]
+   },
+   "Availability": {
+    "type": "object",
+    "properties": {
+     "board": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "available": {
+      "type": "boolean"
+     },
+     "total": {
+      "type": "integer",
+      "description": "NPR"
+     },
+     "days": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "date": {
+         "type": "string",
+         "format": "date"
+        },
+        "places_left": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "date",
+        "places_left"
+       ]
+      }
+     }
+    },
+    "required": [
+     "board",
+     "available",
+     "total",
+     "days"
+    ]
+   },
+   "Upload": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "width": {
+      "type": "integer"
+     },
+     "height": {
+      "type": "integer"
+     },
+     "expires_at": {
+      "type": "string",
+      "format": "date-time"
+     }
+    },
+    "required": [
+     "id",
+     "width",
+     "height",
+     "expires_at"
+    ]
+   },
+   "NewBooking": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "board",
+     "upload",
+     "brand",
+     "category",
+     "first_day",
+     "last_day"
+    ],
+    "properties": {
+     "board": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "upload": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "brand": {
+      "type": "string",
+      "maxLength": 60
+     },
+     "category": {
+      "type": "string",
+      "enum": [
+       "Food and drink",
+       "Education",
+       "Fashion",
+       "Health",
+       "Technology",
+       "Travel",
+       "Event",
+       "Other"
+      ]
+     },
+     "first_day": {
+      "type": "string",
+      "format": "date"
+     },
+     "last_day": {
+      "type": "string",
+      "format": "date"
+     },
+     "fit": {
+      "type": "string",
+      "enum": [
+       "whole",
+       "fill"
+      ],
+      "description": "whole adds bars (default), fill cuts the edges"
+     }
+    }
+   },
+   "Booking": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "number": {
+      "type": "string"
+     },
+     "board": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "format": "uuid"
+       },
+       "title": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "title"
+      ]
+     },
+     "brand": {
+      "type": "string"
+     },
+     "category": {
+      "type": "string"
+     },
+     "first_day": {
+      "type": "string",
+      "format": "date"
+     },
+     "last_day": {
+      "type": "string",
+      "format": "date"
+     },
+     "total": {
+      "type": "integer",
+      "description": "NPR"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "pending",
+       "approved",
+       "rejected",
+       "cancelled",
+       "removed"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     },
+     "plays": {
+      "type": "integer"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "advertiser": {
+      "type": "string",
+      "description": "Only for the board's owner"
+     }
+    },
+    "required": [
+     "id",
+     "number",
+     "board",
+     "brand",
+     "category",
+     "first_day",
+     "last_day",
+     "total",
+     "status",
+     "reason",
+     "plays",
+     "created_at"
+    ]
+   },
+   "Report": {
+    "type": "object",
+    "properties": {
+     "booking": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "brand": {
+      "type": "string"
+     },
+     "board": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "format": "uuid"
+       },
+       "title": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "title"
+      ]
+     },
+     "plays": {
+      "type": "integer"
+     },
+     "days": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "date": {
+         "type": "string",
+         "format": "date"
+        },
+        "plays": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "date",
+        "plays"
+       ]
+      }
+     }
+    },
+    "required": [
+     "booking",
+     "brand",
+     "board",
+     "plays",
+     "days"
+    ]
+   },
+   "Screen": {
+    "type": "object",
+    "properties": {
+     "board": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "format": "uuid"
+       },
+       "title": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "title"
+      ]
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "online",
+       "warning",
+       "offline",
+       "unpaired"
+      ]
+     },
+     "showing": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "booking": {
+        "type": "string",
+        "format": "uuid"
+       },
+       "brand": {
+        "type": "string"
+       }
+      }
+     },
+     "plays_today": {
+      "type": "integer"
+     },
+     "playlist_version": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "temperature": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "Celsius"
+     },
+     "last_seen": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "note": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "board",
+     "state",
+     "showing",
+     "plays_today",
+     "playlist_version",
+     "temperature",
+     "last_seen",
+     "note"
+    ]
+   }
+  }
+ }
+}

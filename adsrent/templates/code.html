@@ -9,10 +9,10 @@
     <h2>Raspberry Pi</h2>
     {% if door %}
     <ol class="steps">
-      <li>Use Raspberry Pi OS <b>with desktop</b>. Plug in the display and join the same Wi-Fi as this laptop.</li>
+      <li>Use Raspberry Pi OS, with or without desktop. Plug in the display and join the same Wi-Fi as this laptop.</li>
       <li>Open Terminal on the Pi and run:
         <div class="copy"><pre>command -v git >/dev/null || { sudo apt-get update -q; sudo apt-get install -y -q git; }; [ -d dooh ] || git clone https://github.com/Susandhamala/dooh.git; cd dooh && git pull -q; ./pi/install.sh {{ door }} {{ code }}</pre><button type="button" class="small">Copy</button></div></li>
-      <li>When it says Done, run <code>sudo reboot</code>. The ads fill the display after every start.</li>
+      <li>When it says Done, do what it says. The ads fill the display after every start.</li>
     </ol>
     {% else %}
     <p>The portal isn't open to your network yet. Stop it with Ctrl+C, start it again with the command below, then press Pair a screen again.</p>

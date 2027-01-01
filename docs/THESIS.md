@@ -18,6 +18,7 @@ many owners approve them, and the screens stand where nobody is watching.
 1. Which attacks let unapproved content reach a screen, or falsify the record of what was shown?
 2. Does each chosen control stop its attack, and is it really that control that stops it?
 3. What do the controls cost in time?
+4. When other programs get an API, which of the OWASP API risks appear, and which control stops each?
 
 ## 3. Related work (to write)
 
@@ -41,13 +42,14 @@ messages between player and portal.
 
 ## 5. Design
 
-See [DESIGN.md](DESIGN.md): architecture, attackers, 14 controls and known limits.
+See [DESIGN.md](DESIGN.md): architecture, attackers, 20 controls and known limits.
 
 ## 6. Results
 
 ### 6.1 Attacks (`results/attacks.csv`)
 
-All 14 attacks worked without their control and were stopped with every control on.
+21 attacks against 20 controls. All 21 worked without their control and were stopped with every control on. (Access to
+ads is attacked twice: through a page and through the API.)
 
 | Attack | STRIDE class | Control removed | Without it | With every control |
 |---|---|---|---|---|
@@ -65,27 +67,63 @@ All 14 attacks worked without their control and were stopped with every control 
 | Cancel an ad from another website | Spoofing | Every form carries a secret token | victim's ad is cancelled | victim's ad is approved |
 | Guess a password | Spoofing | 5 wrong passwords lock sign-in for 5 minutes | signed in on guess 9 | 9 guesses, including the right one, and still out |
 | Rewrite who approved an ad | Repudiation | Every log entry is chained to the one before with a keyed hash | nobody noticed | check points at entry 4 |
+| Read another user's booking through the API | Information disclosure | Users only open ads that concern them | server answered 200, booking shown | server answered 404, booking hidden |
+| Use API keys copied from the database | Spoofing | Only the SHA-256 of an API key is stored | server answered 200 to the value copied from the database | server answered 401 to the value copied from the database |
+| Use a stolen API key after it was revoked | Spoofing | A revoked or expired API key is refused at once | server answered 200 to the revoked key | server answered 401 to the revoked key |
+| Set your own price and approval | Elevation of privilege | The API refuses fields it did not ask for | booked as approved for NPR 1 | server answered 422, nothing booked |
+| Flood the API with one key | Denial of service | Each API key gets 60 requests a minute | 130 of 130 requests in a row were served | 60 of 130 requests in a row were served |
+| Cancel an ad with a read-only key | Elevation of privilege | An API key does only what its scopes allow | with a key that may only read boards, the victim's ad is cancelled | with a key that may only read boards, the victim's ad is approved |
+| Send a booking request again and again | Tampering | A booking request with the same Idempotency-Key books once | 1 booking request sent 4 times, booked 4 | 1 booking request sent 4 times, booked 1 |
 
-### 6.2 Cost (`results/timings.csv`)
+### 6.2 The API against the OWASP API Security Top 10 (2023)
+
+| OWASP risk | Attack | Control | Without it | With every control |
+|---|---|---|---|---|
+| API1 Broken object level authorization | Read another user's booking through the API | Users only open ads that concern them | server answered 200, booking shown | server answered 404, booking hidden |
+| API2 Broken authentication | Use API keys copied from the database | Only the SHA-256 of an API key is stored | server answered 200 to the value copied from the database | server answered 401 to the value copied from the database |
+| API2 Broken authentication | Use a stolen API key after it was revoked | A revoked or expired API key is refused at once | server answered 200 to the revoked key | server answered 401 to the revoked key |
+| API3 Broken object property level authorization | Set your own price and approval | The API refuses fields it did not ask for | booked as approved for NPR 1 | server answered 422, nothing booked |
+| API4 Unrestricted resource consumption | Flood the API with one key | Each API key gets 60 requests a minute | 130 of 130 requests in a row were served | 60 of 130 requests in a row were served |
+| API5 Broken function level authorization | Cancel an ad with a read-only key | An API key does only what its scopes allow | with a key that may only read boards, the victim's ad is cancelled | with a key that may only read boards, the victim's ad is approved |
+| API6 Unrestricted access to sensitive business flows | Send a booking request again and again | A booking request with the same Idempotency-Key books once | 1 booking request sent 4 times, booked 4 | 1 booking request sent 4 times, booked 1 |
+
+Not every risk has an attack here:
+
+- **API6** is the closest match for repeated bookings, not an exact one. OWASP describes automated abuse of a business
+  flow; the experiment shows only one captured request being sent again. A person who sends *new* requests is limited by
+  other rules (5 unanswered ads per person, 60 requests a minute), which were not attacked in the lab.
+- **API7** (server side request forgery) does not apply: the API never opens an address that a user gives it.
+- **API8** (misconfiguration), **API9** (inventory) and **API10** (unsafe use of other APIs) were not attacked. A test
+  checks that the OpenAPI file lists exactly the addresses that exist, which is the part of API9 a program can check.
+
+### 6.3 Cost (`results/timings.csv`)
 
 1,000 runs each on one laptop (Intel Core i5-1135G7, Python 3.12).
 
 | Operation | Median (ms) | 95th percentile (ms) |
 |---|---|---|
 | Sign a playlist | 0.03 | 0.03 |
-| Player checks a playlist | 0.10 | 0.10 |
-| Player hashes a 200 KB picture | 0.12 | 0.12 |
+| Player checks a playlist | 0.11 | 0.12 |
+| Player hashes a 200 KB picture | 0.12 | 0.13 |
 | Portal checks a player's request signature | 0.10 | 0.10 |
-| Write one audit entry (with disk) | 9.75 | 12.14 |
+| Look up an API key | 0.01 | 0.01 |
+| Count a request against its limit (with disk) | 9.76 | 11.12 |
+| Write one audit entry (with disk) | 1.90 | 11.11 |
 
-Checking a playlist costs the player about a tenth of a millisecond, once every 10 seconds. The largest cost is writing
-an audit entry; that time includes the database saving to disk, not only the hash.
+Checking a playlist costs the player about a tenth of a millisecond, once every 10 seconds. Looking up an API key is
+faster still. What costs time is saving to disk: counting a request and writing an audit entry both wait for it. These two
+change a lot between runs on the same laptop (an audit entry took 9.75 ms in an earlier run), so read them as "a few
+milliseconds", not as exact values. The count also means that all API keys together share one writer.
 
 ## 7. What the results do not show
 
 - The attacks were written by the same person as the defences. They show that each control does its job, not that the
   system has no other holes. An independent test (a classmate, or a scanner such as OWASP ZAP) would strengthen this.
 - Each attack has one version and gives the same result every time, so a success rate would say nothing more.
+- For 19 of the 20 controls, leaving one out means skipping a step. "The API refuses fields it did not ask for" is
+  different: the weakness behind it (copying a request straight into a database row) had to be written for the lab,
+  because this code never did that. It is a common mistake in frameworks that do it automatically.
+- The API was attacked from inside the same program, not over a network, and by one key at a time.
 - Everything ran on one computer. Real networks, a Raspberry Pi and many screens were not measured.
 - The limits listed in DESIGN.md remain.
 

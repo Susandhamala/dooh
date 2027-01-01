@@ -6,7 +6,7 @@ import statistics
 import time
 from pathlib import Path
 
-from adsrent import device_api, security, services
+from adsrent import device_api, keys, security, services
 from controls import ALL
 from player.agent import b64, verify
 
@@ -19,6 +19,8 @@ TIMES = 1000
 
 def timings() -> list[dict]:
     with World(ALL) as world, world.app.app_context():
+        api_key = world.key("susan")
+        row = keys.find(api_key)
         envelope = services.manifest(1)
         platform = security.platform_key()
         key = security.signing_key()
@@ -30,6 +32,8 @@ def timings() -> list[dict]:
             "Player checks a playlist": lambda: verify(envelope, platform, world.board, 0, "", time.time()),
             "Player hashes a 200 KB picture": lambda: hashlib.sha256(picture).hexdigest(),
             "Portal checks a player's request signature": lambda: device_api.check_signature(public, signature, message),
+            "Look up an API key": lambda: keys.find(api_key),
+            "Count a request against its limit (with disk)": lambda: keys.count(row),
             "Write one audit entry (with disk)": lambda: security.audit("lab", "timing"),
         }
         results = []

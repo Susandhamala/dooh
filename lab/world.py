@@ -8,7 +8,7 @@ from pathlib import Path
 
 from werkzeug.security import generate_password_hash
 
-from adsrent import create_app, seed, services
+from adsrent import create_app, keys, seed, services
 from adsrent.db import one
 from player.agent import Agent
 
@@ -56,6 +56,22 @@ class World:
                 with self.app.app_context():
                     session["user_id"] = seed.person(username)["id"]
         return client
+
+    def key(self, username: str, *scopes: str) -> str:
+        with self.app.app_context():
+            return keys.create(seed.person(username), "Lab", list(scopes or keys.SCOPES), "7")
+
+    def api(self, key: str, method: str, path: str, **options):
+        """One API request, as a program would send it."""
+        headers = {"Authorization": f"Bearer {key}", **options.pop("headers", {})}
+        return self.app.test_client().open("/api/v1" + path, method=method, headers=headers, **options)
+
+    def booking(self, key: str, **extra) -> dict:
+        """A complete booking request; its picture is already uploaded."""
+        day = services.today().isoformat()
+        upload = self.api(key, "POST", "/uploads", data=seed.poster("Api", "", "#204030", "#a06020", (320, 200))).json["id"]
+        return {"board": self.board, "upload": upload, "brand": "Api ad", "category": "Other", "first_day": day,
+                "last_day": day, **extra}
 
     def send(self, method, path, headers, body):
         answer = self.app.test_client().open(path, method=method, headers=headers, data=body)
