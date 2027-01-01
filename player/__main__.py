@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .agent import Agent, Rejected
+from .display import Mpv
 
 SYNC_SECONDS = 10
 OFFLINE_SECONDS = 30  # wait longer between tries, so the ads keep turning
@@ -77,6 +78,8 @@ def main() -> None:
     options.add_argument("--folder", default="instance/player", help="where this screen keeps its key and ads")
     options.add_argument("--pair-only", action="store_true", help="pair, then stop (the installer uses this)")
     options.add_argument("--port", type=int, default=5100)
+    options.add_argument("--display", choices=["browser", "mpv"], default="browser",
+                         help="mpv draws on the display itself, for a computer without a desktop")
     args = options.parse_args()
 
     agent = Agent(args.folder, http(args.server.rstrip("/")))
@@ -94,6 +97,7 @@ def main() -> None:
 
     screen = Screen(agent.state["title"])
     serve(screen, args.port)
+    display = Mpv() if args.display == "mpv" else None
     print(f"{agent.state['title']} is showing at http://127.0.0.1:{args.port}", flush=True)
 
     next_sync, turn = 0.0, 0
@@ -123,11 +127,15 @@ def main() -> None:
             picture = agent.picture(item)
         if not picture:
             screen.now = {**screen.now, "ad": None, "brand": ""}
+            if display:
+                display.show(screen.now, b"")
             time.sleep(1)
             continue
         turn += 1
         screen.picture = picture
         screen.now = {**screen.now, "ad": f"{item['ad']}-{turn}", "brand": item["brand"]}
+        if display:
+            display.show(screen.now, picture)
         time.sleep(item["seconds"])
         agent.played(item)
 

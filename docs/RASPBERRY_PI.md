@@ -5,7 +5,7 @@ One Pi is one screen. Each Pi makes its own key when you pair it, so you can add
 ## You need
 
 - A Raspberry Pi 3, 4 or 5 with **Raspberry Pi OS** (Bookworm or newer). With desktop, set it to log in by itself. Without desktop (Lite) works
-  too: the installer adds a small program, `cage`, that shows only the ads
+  too: the player then draws on the display itself with `mpv`
 - A display on HDMI
 - The Pi and the laptop on the same Wi-Fi or cable network
 
@@ -60,5 +60,5 @@ Run the same on the laptop with `.venv/bin/python -m player.timing` and compare.
 | Refused: … Bad signature or clock | The Pi's clock is wrong. Give it internet, or `sudo date -s "2027-01-01 15:30"` |
 | Offline after the laptop changed Wi-Fi | On the Pi: `./pi/install.sh http://NEW-ADDRESS:5051`. The pairing stays |
 | A desktop but no ads | `journalctl --user -u adsrentcyber -f` shows what the player is doing |
-| No desktop, and no ads on the display | `journalctl -u adsrentcyber-display -n 50` |
+| No desktop, and no ads on the display | `journalctl --user -u adsrentcyber -n 50`. Something else, such as an old player, may hold the display |
 | You want the Pi back | `./pi/install.sh --remove`, then `sudo reboot` |
