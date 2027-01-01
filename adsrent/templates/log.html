@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Audit log{% endblock %}
+{% block body %}
+<h1>Audit log</h1>
+{% if broken %}<p class="notice bad">Entry {{ broken }} does not fit the chain: it was changed, or an entry before it was deleted.</p>
+{% else %}<p class="notice good">All {{ total }} entries fit the chain.</p>{% endif %}
+<p class="hint">Write down the newest hash somewhere else. If the end of the log is ever cut off, that is how you would notice.</p>
+<div class="scroll"><table>
+  <thead><tr><th>#</th><th>Time</th><th>Who</th><th>What</th><th>About</th><th>Hash</th></tr></thead>
+  <tbody>{% for entry in entries %}<tr><td class="num">{{ entry.id }}</td><td>{{ entry.at|when }}</td><td>{{ entry.actor }}</td><td>{{ entry.action }}</td><td>{{ entry.target }}<small>{{ entry.detail }}</small></td><td><code title="{{ entry.hash }}">{{ entry.hash[:12] }}</code></td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

@@ -1,0 +1,54 @@
+"""AdsRentCyber: a small billboard marketplace whose screens only play what the platform signed."""
+
+from datetime import date, datetime
+from pathlib import Path
+
+from flask import Flask, g, render_template
+
+from . import controls as control_list
+from . import db, device_api, security, services, web
+
+
+def create_app(data: Path | str, controls: frozenset = control_list.ALL) -> Flask:
+    data = Path(data)
+    (data / "media").mkdir(parents=True, exist_ok=True, mode=0o700)
+    app = Flask(__name__)
+    app.config.update(
+        DATA=data, CONTROLS=controls,
+        SECRET_KEY=security.secret_file(data / "session.key"),
+        SIGNING_SEED=security.secret_file(data / "signing.key"),
+        AUDIT_KEY=security.secret_file(data / "audit.key"),
+        MAX_CONTENT_LENGTH=9 * 1024 * 1024,
+        SESSION_COOKIE_NAME="adsrentcyber", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+    )
+    app.before_request(security.load_user)
+    app.before_request(security.check_csrf)
+    app.teardown_appcontext(db.close)
+    app.register_blueprint(web.bp)
+    app.register_blueprint(device_api.bp)
+    app.jinja_env.globals.update(csrf_token=security.csrf_token, slots=services.SLOTS, can_decide=services.can_decide)
+    app.jinja_env.filters.update(
+        npr=lambda amount: f"NPR {amount:,}",
+        day=lambda value: f"{date.fromisoformat(value):%d %b %Y}",
+        when=lambda at: f"{datetime.fromtimestamp(at, services.NEPAL):%d %b %Y, %H:%M}" if at else "never")
+
+    @app.after_request
+    def headers(response):
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self';"
+            " frame-ancestors 'none'")
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        if g.get("user") is not None:
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def error_page(error):
+        return render_template("error.html", error=error), error.code
+
+    for code in (400, 404, 413, 429):
+        app.register_error_handler(code, error_page)
+
+    with app.app_context():
+        db.db().executescript(db.SCHEMA)
+    return app

@@ -1,0 +1,256 @@
+"""Boards, bookings, approvals, players and signed playlists."""
+
+import base64
+import hashlib
+import json
+import secrets
+import time
+import uuid
+from datetime import date, datetime, timedelta, timezone
+
+from . import media
+from .db import one, rows, tx
+from .security import audit, on, platform_key, signing_key
+
+NEPAL = timezone(timedelta(hours=5, minutes=45))
+CATEGORIES = ["Food and drink", "Education", "Fashion", "Health", "Technology", "Travel", "Event", "Other"]
+SLOTS = {"digital": 6, "print": 1}  # ads that share one board on one day
+MAX_DAYS = 90
+BOOK_AHEAD_DAYS = 180
+MAX_PENDING = 5
+MANIFEST_SECONDS = 6 * 3600
+AD_SECONDS = 8
+CODE_SECONDS = 600
+
+
+class Refused(ValueError):
+    """A rule said no; the message is for the person who asked."""
+
+
+def today() -> date:
+    return datetime.now(NEPAL).date()
+
+
+def day(value: str) -> date:
+    try:
+        return date.fromisoformat(value)
+    except ValueError as error:
+        raise Refused("Choose a first and a last day.") from error
+
+
+def text(value: str | None, label: str, most: int) -> str:
+    value = " ".join((value or "").split())
+    if not value or len(value) > most:
+        raise Refused(f"{label} is needed, up to {most} letters.")
+    return value
+
+
+def number(value: str | None, label: str, least: int, most: int) -> int:
+    try:
+        result = int(value or "")
+    except ValueError:
+        result = least - 1
+    if not least <= result <= most:
+        raise Refused(f"{label} must be a whole number from {least:,} to {most:,}.")
+    return result
+
+
+# --- boards -----------------------------------------------------------------------------------
+
+def add_board(owner, form) -> str:
+    kind = form.get("kind")
+    if kind not in SLOTS:
+        raise Refused("Choose a digital screen or a printed board.")
+    values = (str(uuid.uuid4()), owner["id"], text(form.get("title"), "Name", 80), kind,
+              text(form.get("place"), "Place", 80), number(form.get("width"), "Width", 200, 3840),
+              number(form.get("height"), "Height", 200, 3840),
+              number(form.get("price"), "Price per day", 1, 1_000_000),
+              " ".join((form.get("about") or "").split())[:400])
+    with tx() as connection:
+        connection.execute("INSERT INTO boards (uid, owner_id, title, kind, place, width, height, price, about)"
+                           " VALUES (?,?,?,?,?,?,?,?,?)", values)
+        audit(owner["username"], "board.added", values[0], values[2])
+    return values[0]
+
+
+def taken_per_day(board_id: int, first: date, last: date) -> dict[date, int]:
+    counts = {first + timedelta(days=i): 0 for i in range((last - first).days + 1)}
+    for ad in rows("SELECT first_day, last_day FROM ads WHERE board_id = ? AND status IN ('pending','approved')"
+                   " AND first_day <= ? AND last_day >= ?", board_id, last.isoformat(), first.isoformat()):
+        start, end = date.fromisoformat(ad["first_day"]), date.fromisoformat(ad["last_day"])
+        for at in counts:
+            if start <= at <= end:
+                counts[at] += 1
+    return counts
+
+
+def is_free(board, first: date, last: date) -> bool:
+    return max(taken_per_day(board["id"], first, last).values()) < SLOTS[board["kind"]]
+
+
+def checked_days(first_day: str, last_day: str) -> tuple[date, date]:
+    first, last = day(first_day), day(last_day)
+    if first < today() or last < first:
+        raise Refused("The first day can't be in the past, and the last day can't be before it.")
+    if (last - first).days >= MAX_DAYS or last > today() + timedelta(days=BOOK_AHEAD_DAYS):
+        raise Refused(f"Book up to {MAX_DAYS} days, within the next {BOOK_AHEAD_DAYS} days.")
+    return first, last
+
+
+# --- ads --------------------------------------------------------------------------------------
+
+def book(user, board, form, picture: bytes) -> str:
+    if board["owner_id"] == user["id"]:
+        raise Refused("This is your own board.")
+    first, last = checked_days(form.get("first_day", ""), form.get("last_day", ""))
+    brand = text(form.get("brand"), "Brand or business name", 60)
+    if form.get("category") not in CATEGORIES:
+        raise Refused("Choose what the ad is about.")
+    digest = media.store(picture, board["width"], board["height"])
+    uid = str(uuid.uuid4())
+    with tx() as connection:
+        pending = one("SELECT COUNT(*) AS n FROM ads WHERE user_id = ? AND status = 'pending'", user["id"])["n"]
+        if pending >= MAX_PENDING:
+            raise Refused(f"You have {MAX_PENDING} ads waiting for an answer. Wait for one, or cancel one.")
+        if not is_free(board, first, last):
+            raise Refused("The board is full on at least one of those days. Choose other days.")
+        connection.execute(
+            "INSERT INTO ads (uid, board_id, user_id, brand, category, first_day, last_day, total, status, sha256,"
+            " created_at) VALUES (?,?,?,?,?,?,?,?,'pending',?,?)",
+            (uid, board["id"], user["id"], brand, form["category"], first.isoformat(), last.isoformat(),
+             ((last - first).days + 1) * board["price"], digest, int(time.time())))
+        audit(user["username"], "ad.booked", uid, f"sha256 {digest}")
+    return uid
+
+
+AD_SQL = ("SELECT ads.*, boards.title AS board, boards.uid AS board_uid, boards.kind, boards.owner_id, boards.width,"
+          " boards.height, users.name AS advertiser, (SELECT COUNT(*) FROM plays WHERE ad_id = ads.id) AS plays"
+          " FROM ads JOIN boards ON boards.id = ads.board_id JOIN users ON users.id = ads.user_id ")
+
+
+def can_decide(user, ad) -> bool:
+    return user["role"] == "superadmin" or ad["owner_id"] == user["id"]
+
+
+def find_ad(user, uid: str):
+    """The ad, or None when it doesn't exist or isn't this user's business (the same answer for both)."""
+    ad = one(AD_SQL + "WHERE ads.uid = ?", uid)
+    if ad and on("object_access") and not (can_decide(user, ad) or ad["user_id"] == user["id"]):
+        return None
+    return ad
+
+
+def decide(user, uid: str, decision: str, reason: str = "") -> None:
+    """Approve or reject a waiting ad, or take an approved one down."""
+    if decision not in ("approved", "rejected", "removed"):
+        raise Refused("Choose approve, reject or take down.")
+    with tx() as connection:
+        ad = find_ad(user, uid)
+        if not ad or (on("approval_right") and not can_decide(user, ad)):
+            raise Refused("Only the board owner can decide on this ad.")
+        if ad["status"] != ("approved" if decision == "removed" else "pending"):
+            raise Refused("This ad has already been answered.")
+        if decision == "approved" and ad["last_day"] < today().isoformat():
+            raise Refused("The days of this ad have passed.")
+        if decision != "approved":
+            reason = text(reason, "A reason", 200)
+        connection.execute("UPDATE ads SET status = ?, reason = ? WHERE id = ?",
+                           (decision, "" if decision == "approved" else reason, ad["id"]))
+        audit(user["username"], f"ad.{decision}", uid, f"sha256 {ad['sha256']} {reason}".strip())
+
+
+def cancel(user, uid: str) -> None:
+    with tx() as connection:
+        ad = find_ad(user, uid)
+        if not ad or ad["user_id"] != user["id"]:
+            raise Refused("Only the advertiser can cancel this ad.")
+        if ad["status"] not in ("pending", "approved"):
+            raise Refused("This ad is already closed.")
+        connection.execute("UPDATE ads SET status = 'cancelled' WHERE id = ?", (ad["id"],))
+        audit(user["username"], "ad.cancelled", uid)
+
+
+# --- players ----------------------------------------------------------------------------------
+
+def make_code(user, board) -> str:
+    """A one-time code. Its second half is the platform key's fingerprint, so the player knows whom to trust."""
+    if board["kind"] != "digital":
+        raise Refused("A printed board has no player.")
+    code = secrets.token_hex(8)
+    with tx() as connection:
+        connection.execute("DELETE FROM enrol_codes WHERE board_id = ? OR expires_at < ?", (board["id"], int(time.time())))
+        connection.execute("INSERT INTO enrol_codes VALUES (?,?,?)",
+                           (hashlib.sha256(code.encode()).hexdigest(), board["id"], int(time.time()) + CODE_SECONDS))
+        audit(user["username"], "player.code", board["uid"])
+    return f"{code}.{hashlib.sha256(platform_key()).hexdigest()[:32]}"
+
+
+def enrol(code: str, public_key: str) -> dict:
+    now = int(time.time())
+    digest = hashlib.sha256(code.encode()).hexdigest()
+    with tx() as connection:
+        found = one("SELECT * FROM enrol_codes WHERE code_hash = ? AND expires_at > ?", digest, now)
+        if not found:
+            raise Refused("That code is wrong, used or older than 10 minutes.")
+        connection.execute("DELETE FROM enrol_codes WHERE code_hash = ?", (digest,))
+        connection.execute("UPDATE devices SET revoked_at = ? WHERE board_id = ? AND revoked_at IS NULL",
+                           (now, found["board_id"]))
+        uid = str(uuid.uuid4())
+        connection.execute("INSERT INTO devices (uid, board_id, public_key, enrolled_at) VALUES (?,?,?,?)",
+                           (uid, found["board_id"], public_key, now))
+        board = one("SELECT * FROM boards WHERE id = ?", found["board_id"])
+        audit("player", "player.enrolled", board["uid"], uid)
+    return {"device": uid, "board": board["uid"], "title": board["title"],
+            "platform_key": base64.b64encode(platform_key()).decode()}
+
+
+def revoke(user, uid: str) -> None:
+    with tx() as connection:
+        device = one("SELECT devices.*, boards.owner_id FROM devices JOIN boards ON boards.id = devices.board_id"
+                     " WHERE devices.uid = ?", uid)
+        if not device or (user["role"] != "superadmin" and device["owner_id"] != user["id"]):
+            raise Refused("That player doesn't exist.")
+        if device["revoked_at"] is None:
+            connection.execute("UPDATE devices SET revoked_at = ? WHERE id = ?", (int(time.time()), device["id"]))
+            audit(user["username"], "player.revoked", uid)
+
+
+def manifest(board_id: int) -> dict:
+    """The board's signed playlist. A new version is signed when the ads change or half its life has gone."""
+    now = int(time.time())
+    with tx() as connection:
+        board = one("SELECT * FROM boards WHERE id = ?", board_id)
+        ads = rows("SELECT uid, brand, sha256, first_day, last_day FROM ads WHERE board_id = ? AND status = 'approved'"
+                   " AND last_day >= ? ORDER BY id", board_id, today().isoformat()) if board["active"] else []
+        items = [{"ad": a["uid"], "brand": a["brand"], "sha256": a["sha256"], "first_day": a["first_day"],
+                  "last_day": a["last_day"], "seconds": AD_SECONDS} for a in ads]
+        last = one("SELECT * FROM manifests WHERE board_id = ? ORDER BY version DESC LIMIT 1", board_id)
+        if last and last["items"] == json.dumps(items) and last["expires_at"] - now > MANIFEST_SECONDS // 2:
+            return {"payload": last["payload"], "signature": last["signature"]}
+        version = last["version"] + 1 if last else 1
+        expires = now + MANIFEST_SECONDS
+        payload = json.dumps({"board": board["uid"], "version": version, "issued_at": now, "expires_at": expires,
+                              "items": items}, sort_keys=True, separators=(",", ":")).encode()
+        signed = {"payload": base64.b64encode(payload).decode(),
+                  "signature": base64.b64encode(signing_key().sign(payload)).decode()}
+        connection.execute("INSERT INTO manifests VALUES (?,?,?,?,?,?)",
+                           (board_id, version, json.dumps(items), signed["payload"], signed["signature"], expires))
+        audit("signer", "playlist.signed", board["uid"], f"version {version}, {len(items)} ads")
+    return signed
+
+
+def record_plays(device, plays: list) -> int:
+    """Count plays of ads that were really booked on this player's board on that day."""
+    now, counted = int(time.time()), 0
+    with tx() as connection:
+        for play in plays:
+            ad = one("SELECT * FROM ads WHERE uid = ? AND board_id = ?", str(play["ad"]), device["board_id"])
+            at = int(play["at"])
+            if not ad or at > now + 120 or not device["enrolled_at"] - 120 <= at:
+                continue
+            if not ad["first_day"] <= datetime.fromtimestamp(at, NEPAL).date().isoformat() <= ad["last_day"]:
+                continue
+            play_id = str(uuid.UUID(str(play["id"]))) if on("play_replay") else str(uuid.uuid4())
+            counted += connection.execute("INSERT OR IGNORE INTO plays VALUES (?,?,?,?)",
+                                          (play_id, device["id"], ad["id"], at)).rowcount
+    return counted

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "parts.html" import csrf %}
+{% block title %}Security lab{% endblock %}
+{% block body %}
+<h1>Security lab</h1>
+<p class="lead">Each attack runs twice against a throwaway copy of the system: once with its control left out, once with every control on. This portal and its data are never touched.</p>
+<form method="post" class="actions" id="lab-form">{{ csrf() }}<button>Run all {{ controls|length }} attacks</button>{% if run %}<a class="button quiet" href="{{ url_for('web.lab_csv') }}">Download CSV</a>{% endif %}</form>
+{% if run %}
+<p>Last run {{ run.at|when }}: <b>{{ results|selectattr('stopped')|list|length }} of {{ results|length }}</b> attacks stopped by their control.</p>
+<div class="scroll"><table class="lab">
+  <thead><tr><th>Attack</th><th>Control</th><th>Without the control</th><th>With every control</th></tr></thead>
+  <tbody>{% for r in results %}<tr>
+    <td><b>{{ r.attack }}</b><small>{{ r.stride }}</small></td><td>{{ r.control_text }}</td>
+    <td><span class="status {{ 'rejected' if r.without else 'approved' }}">{{ 'Attack worked' if r.without else 'Attack failed' }}</span><small>{{ r.without_evidence }}</small></td>
+    <td><span class="status {{ 'rejected' if r.with else 'approved' }}">{{ 'Attack worked' if r.with else 'Stopped' }}</span><small>{{ r.with_evidence }}</small></td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<p class="empty">No results yet. A run takes a few seconds.</p>{% endif %}
+{% endblock %}

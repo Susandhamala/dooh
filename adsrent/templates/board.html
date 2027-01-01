@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "parts.html" import csrf %}
+{% block title %}{{ board.title }}{% endblock %}
+{% block body %}
+<h1>{{ board.title }}</h1>
+<p class="lead">{{ board.place }} · {{ 'Digital screen' if board.kind == 'digital' else 'Printed board' }} · {{ board.width }} × {{ board.height }} px · from {{ board.owner }}</p>
+<div class="split">
+  <section>
+    <div class="face large"><span id="preview-text">Your ad here</span><img id="preview" alt="Your picture on this board" hidden></div>
+    <div class="post"></div>
+    {% if board.about %}<p>{{ board.about }}</p>{% endif %}
+    <h2>Next 5 weeks</h2>
+    <p class="hint">{{ 'Up to 6 ads share this screen in turn.' if board.kind == 'digital' else 'One ad at a time.' }}</p>
+    <ol class="days">
+      {% for at, used in taken.items() %}
+      {% set left = slots[board.kind] - used %}
+      <li class="{{ 'full' if left <= 0 else 'some' if used else '' }}"><small>{{ at.strftime('%b') }}</small>{{ at.day }}<small>{{ 'full' if left <= 0 else left ~ ' free' }}</small></li>
+      {% endfor %}
+    </ol>
+  </section>
+  <section class="panel">
+    <h2>Book this board</h2>
+    {% if g.user and g.user.id == board.owner_id %}<p>This is your own board. Requests for it are under <a href="{{ url_for('web.owner') }}">My boards</a>.</p>
+    {% elif not g.user %}<p>Sign in to send a booking request.</p><a class="button" href="{{ url_for('web.login', next=request.path) }}">Sign in to book</a>
+    {% else %}
+    <form method="post" enctype="multipart/form-data" class="stack" id="booking" data-price="{{ board.price }}">
+      {{ csrf() }}
+      <div class="pair">
+        <label>First day<input type="date" name="first_day" required min="{{ taken.keys()|first }}" max="{{ last_bookable }}" value="{{ form.first_day }}"></label>
+        <label>Last day<input type="date" name="last_day" required min="{{ taken.keys()|first }}" max="{{ last_bookable }}" value="{{ form.last_day }}"></label>
+      </div>
+      <label>Brand or business name<input name="brand" required maxlength="60" value="{{ form.brand }}"></label>
+      <label>What the ad is about<select name="category" required>{% for category in categories %}<option {{ 'selected' if form.category == category }}>{{ category }}</option>{% endfor %}</select></label>
+      <label>Picture (JPEG, PNG or WebP, up to 8 MB)<input type="file" name="picture" accept="image/jpeg,image/png,image/webp" required></label>
+      <p class="total"><b id="total">{{ board.price|npr }}</b> <span id="total-days">a day</span></p>
+      <button>Send request</button>
+    </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

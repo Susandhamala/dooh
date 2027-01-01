@@ -1,0 +1,13 @@
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{ csrf_token() }}">{% endmacro %}
+{% macro status(value) %}<span class="status {{ value }}">{{ {'pending': 'Waiting', 'approved': 'Approved', 'rejected': 'Rejected', 'cancelled': 'Cancelled', 'removed': 'Taken down'}[value] }}</span>{% endmacro %}
+{% macro ad_rows(ads, empty) %}
+{% if ads %}
+<div class="scroll"><table>
+  <thead><tr><th>Ad</th><th>Board</th><th>Days</th><th>Plays</th><th>Status</th></tr></thead>
+  <tbody>{% for ad in ads %}
+    <tr><td><a href="{{ url_for('web.ad', uid=ad.uid) }}">{{ ad.brand }}</a><small>{{ ad.advertiser }}</small></td>
+      <td>{{ ad.board }}</td><td>{{ ad.first_day|day }} to {{ ad.last_day|day }}</td><td class="num">{{ ad.plays }}</td><td>{{ status(ad.status) }}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% else %}<p class="empty">{{ empty }}</p>{% endif %}
+{% endmacro %}

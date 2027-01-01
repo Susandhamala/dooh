@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "parts.html" import csrf, status %}
+{% block title %}{{ ad.brand }}{% endblock %}
+{% block body %}
+<h1>{{ ad.brand }} {{ status(ad.status) }}</h1>
+<div class="split">
+  <section>
+    <div class="face large"><img src="{{ url_for('web.picture', uid=ad.uid) }}" alt="Ad picture of {{ ad.brand }}"></div>
+    <div class="post"></div>
+  </section>
+  <section class="panel">
+    <dl>
+      <dt>Board</dt><dd><a href="{{ url_for('web.board', uid=ad.board_uid) }}">{{ ad.board }}</a></dd>
+      <dt>Advertiser</dt><dd>{{ ad.advertiser }}</dd>
+      <dt>About</dt><dd>{{ ad.category }}</dd>
+      <dt>Days</dt><dd>{{ ad.first_day|day }} to {{ ad.last_day|day }}</dd>
+      <dt>Total</dt><dd>{{ ad.total|npr }}</dd>
+      <dt>Plays counted</dt><dd>{{ ad.plays if ad.kind == 'digital' else 'Printed board, no plays' }}</dd>
+      <dt>File fingerprint</dt><dd><code>{{ ad.sha256 }}</code></dd>
+      {% if ad.reason %}<dt>Reason</dt><dd>{{ ad.reason }}</dd>{% endif %}
+    </dl>
+    {% if can_decide(g.user, ad) and ad.status in ('pending', 'approved') %}
+    <form method="post" action="{{ url_for('web.decide', uid=ad.uid) }}" class="stack">
+      {{ csrf() }}
+      {% if ad.status == 'pending' %}<button name="decision" value="approved">Approve</button>{% endif %}
+      <label>Reason<input name="reason" maxlength="200" placeholder="The advertiser sees this"></label>
+      {% if ad.status == 'pending' %}<button class="quiet" name="decision" value="rejected">Reject</button>
+      {% else %}<button class="danger" name="decision" value="removed">Take down</button>{% endif %}
+    </form>
+    {% endif %}
+    {% if ad.user_id == g.user.id and ad.status in ('pending', 'approved') %}
+    <form method="post" action="{{ url_for('web.cancel', uid=ad.uid) }}">{{ csrf() }}<button class="quiet">Cancel this ad</button></form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "parts.html" import ad_rows, csrf %}
+{% block title %}Admin{% endblock %}
+{% block body %}
+<h1>Admin</h1>
+<h2>Ads waiting or approved</h2>
+{{ ad_rows(ads, "No open ads.") }}
+<h2>Players</h2>
+{% if players %}<div class="scroll"><table>
+  <thead><tr><th>Board</th><th>Paired</th><th>Last seen</th><th></th></tr></thead>
+  <tbody>{% for player in players %}<tr><td>{{ player.title }}<small>{{ player.uid }}</small></td><td>{{ player.enrolled_at|when }}</td><td>{{ player.last_seen|when }}</td>
+    <td>{% if player.revoked_at %}<span class="status removed">Revoked</span>{% else %}<form method="post" action="{{ url_for('web.revoke', uid=player.uid) }}">{{ csrf() }}<button class="small danger">Revoke</button></form>{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div>{% else %}<p class="empty">No player has been paired yet.</p>{% endif %}
+<h2>People</h2>
+<div class="scroll"><table>
+  <thead><tr><th>Username</th><th>Role</th><th></th></tr></thead>
+  <tbody>{% for user in users %}<tr><td>{{ user.username }}</td><td>{{ user.role }}</td>
+    <td>{% if user.role == 'user' %}<form method="post" action="{{ url_for('web.user_active', user_id=user.id) }}">{{ csrf() }}<button class="small {{ 'danger' if user.active else 'quiet' }}">{{ 'Disable' if user.active else 'Enable' }}</button></form>{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

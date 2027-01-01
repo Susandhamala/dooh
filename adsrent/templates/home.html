@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="hero">
+  <h1>Put your ad on a board people pass every day</h1>
+  <p>Pick a screen or a printed board, choose your days and send the picture. The owner answers, and every play is counted.</p>
+</section>
+<form class="search" method="get">
+  <label>Place<input name="place" value="{{ asked.place }}" placeholder="Thamel, Pokhara…"></label>
+  <label>Board<select name="kind">
+    <option value="">Any</option>
+    <option value="digital" {{ 'selected' if asked.kind == 'digital' }}>Digital screen</option>
+    <option value="print" {{ 'selected' if asked.kind == 'print' }}>Printed board</option>
+  </select></label>
+  <label>Free from<input type="date" name="first_day" value="{{ asked.first_day }}"></label>
+  <label>Free until<input type="date" name="last_day" value="{{ asked.last_day }}"></label>
+  <button>Find boards</button>
+</form>
+{% if boards %}
+<div class="boards">
+  {% for board in boards %}
+  <a class="board" href="{{ url_for('web.board', uid=board.uid) }}">
+    <div class="face">
+      {% if on_air[board.id] %}<img src="{{ url_for('web.picture', uid=on_air[board.id].uid) }}" alt="On air now: {{ on_air[board.id].brand }}" loading="lazy">
+      {% else %}<span>Your ad here</span>{% endif %}
+    </div>
+    <div class="post"></div>
+    <h2>{{ board.title }}</h2>
+    <p>{{ board.place }}</p>
+    <p><b>{{ board.price|npr }}</b> a day · {{ 'Digital' if board.kind == 'digital' else 'Printed' }}</p>
+  </a>
+  {% endfor %}
+</div>
+{% else %}<p class="empty">No board matches. Try another place or other days.</p>{% endif %}
+{% endblock %}

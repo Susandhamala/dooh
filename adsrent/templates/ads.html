@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% from "parts.html" import ad_rows %}
+{% block title %}My ads{% endblock %}
+{% block body %}
+<h1>My ads</h1>
+{{ ad_rows(ads, "You have no ads yet. Choose a board to send your first one.") }}
+<p><a class="button" href="{{ url_for('web.home') }}">Choose a board</a></p>
+{% endblock %}
