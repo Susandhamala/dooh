@@ -17,11 +17,11 @@
     {% else %}
     <p>The portal isn't open to your network yet. Stop it with Ctrl+C, start it again with the command below, then press Pair a screen again.</p>
     <div class="copy"><pre>./start.sh pi</pre><button type="button" class="small">Copy</button></div>
-    <p class="hint">That opens an address for screens only. These pages stay on this computer.</p>
+    <p class="hint">That opens an address for screens only. It answers paired screens and nothing else.</p>
     {% endif %}
   </section>
   <section class="panel">
-    <h2>A window on this computer</h2>
+    <h2>A window on the portal's computer</h2>
     <ol class="steps">
       <li>Open a terminal in the project folder and run:
         <div class="copy"><pre>.venv/bin/python -m player --server {{ server }} --folder instance/player-{{ board.uid[:8] }} --port {{ 5100 + board.id }} --code {{ code }}</pre><button type="button" class="small">Copy</button></div></li>

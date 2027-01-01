@@ -13,6 +13,7 @@ Needs Python 3.12 or newer on Linux. The first start installs what it needs.
 ```bash
 git clone https://github.com/Susandhamala/dooh.git && cd dooh
 ./start.sh            # portal + one paired screen
+./start.sh lan        # all of it, plus a secret link for your other computers
 ./start.sh pi         # portal + a door on your Wi-Fi for Raspberry Pi screens
 ./start.sh portal     # portal only
 ./start.sh reset      # delete local data and start clean
@@ -28,7 +29,8 @@ git clone https://github.com/Susandhamala/dooh.git && cd dooh
 | `dhamala` | `dhamala` | superadmin |
 
 These passwords are public on purpose, so the pages only open on this computer. `./start.sh pi` opens a second address
-(port 5051) for screens only: it answers signed requests from paired players and nothing else.
+(port 5051) for screens only: it answers signed requests from paired players and nothing else. `./start.sh lan` also opens the pages to browsers that
+have used the secret link it prints. Use it only on a network you trust: the traffic is not encrypted.
 
 **Raspberry Pi screens:** see [docs/RASPBERRY_PI.md](docs/RASPBERRY_PI.md).
 

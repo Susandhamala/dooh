@@ -53,8 +53,14 @@ function askFirst(form) {
 for (const box of document.querySelectorAll('.copy')) {
   const button = box.querySelector('button')
   button.addEventListener('click', async () => {
-    await navigator.clipboard.writeText(box.querySelector('pre').textContent)
-    button.textContent = 'Copied'
+    const pre = box.querySelector('pre')
+    let copied
+    if (navigator.clipboard) copied = await navigator.clipboard.writeText(pre.textContent).then(() => true, () => false)
+    if (!copied) { // browsers hide the clipboard from plain http pages on the network
+      getSelection().selectAllChildren(pre)
+      copied = document.execCommand('copy')
+    }
+    button.textContent = copied ? 'Copied' : 'Press Ctrl+C'
     setTimeout(() => { button.textContent = 'Copy' }, 2000)
   })
 }

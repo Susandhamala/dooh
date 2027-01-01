@@ -1,8 +1,10 @@
 """./start.sh             the portal plus one screen on this computer
 ./start.sh portal      the portal only
+./start.sh lan [IP]    all of it, and a secret link that opens the portal on your other computers
 ./start.sh pi [IP]     the portal, and a door on your Wi-Fi or LAN for Raspberry Pi screens
 ./start.sh reset       delete this prototype's local data and start clean"""
 
+import hmac
 import ipaddress
 import shutil
 import signal
@@ -12,14 +14,18 @@ import sys
 import threading
 from pathlib import Path
 
+from http.cookies import CookieError, SimpleCookie
+
 from waitress import create_server
 
 from adsrent import create_app, services
 from adsrent.db import one
+from adsrent.security import secret_file
 from adsrent.seed import person, seed
 
 ROOT = Path(__file__).parent
 DATA = ROOT / "instance"
+PORTAL_PORT = 5050
 DOOR_PORT = 5051
 
 
@@ -43,6 +49,26 @@ def players_only(app):
     return door
 
 
+def link_only(app, key: str):
+    """The whole portal, for browsers that opened the secret link once. The demo passwords alone are not enough."""
+    def door(environ, start_response):
+        path = environ.get("PATH_INFO", "")
+        if path.startswith("/open/") and hmac.compare_digest(path[6:].encode("latin-1"), key.encode()):
+            start_response("303 See Other", [("Location", "/"), ("Referrer-Policy", "no-referrer"), (
+                "Set-Cookie", f"adsrentcyber_link={key}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax")])
+            return [b""]
+        try:
+            cookie = SimpleCookie(environ.get("HTTP_COOKIE", "")).get("adsrentcyber_link")
+        except CookieError:
+            cookie = None
+        known = cookie is not None and hmac.compare_digest(cookie.value.encode(), key.encode())
+        if known or path.startswith("/device/"):
+            return app(environ, start_response)
+        start_response("403 Forbidden", [("Content-Type", "text/plain; charset=utf-8")])
+        return ["Open the secret link that ./start.sh lan printed.\n".encode()]
+    return door
+
+
 def listen(app, host: str, port: int) -> None:
     try:
         server = create_server(app, host=host, port=port)
@@ -51,24 +77,34 @@ def listen(app, host: str, port: int) -> None:
     threading.Thread(target=server.run, daemon=True).start()
 
 
-def open_door(app, address: str) -> None:
+def check_private(address: str) -> None:
     try:
         if not ipaddress.ip_address(address).is_private:
             raise SystemExit("Use this computer's address on your own Wi-Fi or LAN.")
     except ValueError:
         raise SystemExit(f"{address} is not an IP address.")
+
+
+def open_portal(app, address: str) -> None:
+    key = secret_file(DATA / "link.key").hex()[:16]
+    listen(link_only(app, key), address, PORTAL_PORT)
+    print(f"\nOn your other computers open:  http://{address}:{PORTAL_PORT}/open/{key}\n"
+          "Keep this link to yourself: whoever has it can use the demo accounts.\n")
+
+
+def open_door(app, address: str) -> None:
     listen(players_only(app), address, DOOR_PORT)
     app.config["PLAYER_DOOR"] = f"http://{address}:{DOOR_PORT}"
     print(f"Raspberry Pi screens connect to {app.config['PLAYER_DOOR']} (nothing else is open there).")
     if shutil.which("ufw"):
         network = ipaddress.ip_network(f"{address}/24", strict=False)
-        print("If a Pi can't connect, let it through the firewall once:\n"
-              f"  sudo ufw allow from {network} to any port {DOOR_PORT} proto tcp")
+        print("If another computer or a Pi can't connect, let them through the firewall once:\n"
+              f"  sudo ufw allow from {network} to any port {PORTAL_PORT},{DOOR_PORT} proto tcp")
 
 
 def main() -> None:
     command = sys.argv[1] if len(sys.argv) > 1 else "demo"
-    if command not in ("portal", "demo", "pi", "reset"):
+    if command not in ("portal", "demo", "lan", "pi", "reset"):
         raise SystemExit(__doc__)
     if command == "reset":
         shutil.rmtree(DATA, ignore_errors=True)
@@ -79,18 +115,22 @@ def main() -> None:
     with app.app_context():
         seed()
         code = None
-        if command == "demo" and not (DATA / "player" / "state.json").exists():
+        if command in ("demo", "lan") and not (DATA / "player" / "state.json").exists():
             code = services.make_code(person("user1"), one("SELECT * FROM boards ORDER BY id LIMIT 1"))
 
     # Passwords here are public, so the pages are for this computer only.
-    listen(app, "127.0.0.1", 5050)
+    listen(app, "127.0.0.1", PORTAL_PORT)
     print("Portal: http://127.0.0.1:5050", flush=True)
-    if command == "pi":
-        open_door(app, sys.argv[2] if len(sys.argv) > 2 else lan_address())
+    if command in ("lan", "pi"):
+        address = sys.argv[2] if len(sys.argv) > 2 else lan_address()
+        check_private(address)
+        if command == "lan":
+            open_portal(app, address)
+        open_door(app, address)
     sys.stdout.flush()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit())  # so a plain kill also stops the screen
     screen = None
-    if command == "demo":
+    if command in ("demo", "lan"):
         screen = subprocess.Popen([sys.executable, "-m", "player", "--folder", str(DATA / "player"),
                                    *(["--code", code] if code else [])], cwd=ROOT)
     try:

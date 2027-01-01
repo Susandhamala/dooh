@@ -60,6 +60,10 @@ platform's signing key, so the player knows which platform to trust before it ha
 **The door for real screens.** `./start.sh pi` listens on one private network address, port 5051, and passes on only
 `/device/...`. The pages, with their public demo passwords, stay on 127.0.0.1.
 
+**The secret link.** `./start.sh lan` also serves the pages on the private network, but only to browsers that opened a link
+with a 64-bit random key. This keeps the public demo passwords from being enough. Plain HTTP means someone who can read
+the Wi-Fi traffic could copy the key, so it is for a trusted home network, not for real use.
+
 **Screen status.** Every 10 seconds a player reports its machine, temperature, playlist version, the ad on show and the
 last thing it refused. A new refusal becomes an entry in the audit log and an alarm in the control room, so an attack on
 the road to a screen is seen, not only stopped. An attacker who blocks all traffic also blocks the report; the screen

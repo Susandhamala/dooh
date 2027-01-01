@@ -146,3 +146,17 @@ def test_pairing_page_hears_when_a_screen_connects(world):
     agent = world.player()
     assert owner.get(url).json["device"] == agent.state["device"]
     assert world.browser("user2").get(url).status_code == 404
+
+
+def test_the_network_portal_needs_the_secret_link(world):
+    import run
+    from werkzeug.test import Client
+    key = "a" * 16
+    stranger = Client(run.link_only(world.app, key))
+    for path in ("/", "/login", "/open/", "/open/" + "b" * 16, "/open/é", "/static/app.js"):
+        assert stranger.get(path).status_code == 403, path
+    assert stranger.get("/", headers={"Cookie": "adsrentcyber_link=wrong"}).status_code == 403
+    assert stranger.get("/device/manifest").status_code == 401
+    friend = Client(run.link_only(world.app, key))
+    assert friend.get("/open/" + key).status_code == 303
+    assert friend.get("/login").status_code == 200
