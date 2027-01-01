@@ -67,6 +67,7 @@ th { font-size: .82rem; color: var(--soft); }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lab td { min-width: 11rem; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+td.actions { display: table-cell; } td.actions form { display: inline-block; margin: 0 .3rem .3rem 0; }
 .status { display: inline-block; font-size: .82rem; font-weight: 700; padding: .1rem .55rem; border-radius: 4px; background: #e6e9e5; vertical-align: middle; letter-spacing: 0; white-space: nowrap; }
 .status.pending { background: var(--amber); } .status.approved { background: #cfe9d9; color: #0a4a32; } .status.rejected, .status.removed { background: #f8d9d6; color: #8a1a14; }
 .notice { padding: .7rem 1rem; border-radius: 5px; margin: 0 0 1.25rem; font-weight: 600; } .notice.good { background: #cfe9d9; } .notice.bad { background: #f8d9d6; }

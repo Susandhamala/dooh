@@ -206,7 +206,7 @@ ATTACKS = [
     ("file_hash", "Swap the picture on its way", "Tampering", swapped_picture),
     ("device_auth", "Invent plays without a player key", "Spoofing", invented_plays),
     ("device_revocation", "Use a stolen player after it was revoked", "Spoofing", stolen_player),
-    ("play_replay", "Send a real play report again", "Repudiation", replayed_plays),
+    ("play_replay", "Send a real play report again", "Tampering", replayed_plays),
     ("object_access", "Open another user's unpublished ad", "Information disclosure", other_peoples_ad),
     ("approval_right", "Approve your own ad", "Elevation of privilege", self_approval),
     ("reencode", "Hide a script inside a picture", "Tampering", hidden_payload),
